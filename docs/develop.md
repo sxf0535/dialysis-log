@@ -68,7 +68,7 @@ app/js/
 ├── views/           页面：bp（今日：血压/用药）/ dialysis / labs / me / summary / onboard …
 │                    dailyMeds（用药页）/ feeEntry（费用录入共用组件）/ dialysisFee（透析页费用卡）
 ├── ui/              components.js（组件）、chart.js（图表）
-└── ai*.js           AI 相关：aiQuery 问答 / aiReportCheck 校验 / aiFill 补录
+└── ai*.js           AI 相关：aiQuery 问答 / aiTools 工具 / aiFill 补录 / aiMacro / aiMemory
                      / aiMacro 宏 / aiMemory 记忆 / askContext 上下文拼装
 ```
 
