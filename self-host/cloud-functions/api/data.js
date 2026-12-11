@@ -1,7 +1,7 @@
 /**
  * /api/data —— 健康档案云同步接口（EdgeOne Makers Cloud Function）
  * ---------------------------------------------------------------
- * 只服务「健康档案」这一个前端：整份档案一个文档 + 每天一份 AI 解读。
+ * 只服务「健康档案」这一个前端：整份档案一个文档。
  *
  *   口令不进代码：环境变量 BP_TOKEN_SHA256 存的是口令的 SHA-256。
  *   请求时在 X-BP-Token 头里带明文口令，服务端算哈希比对。
@@ -9,16 +9,12 @@
  *
  *   GET  /api/data?health=1
  *        → { ok, savedAt, archive:{...}|null }
- *   GET  /api/data?ai_report=YYYY-MM-DD
- *        → { ok, day, text, model, savedAt, chars }   没有那天就是 text:''
  *   POST /api/data
  *        { action:'health_put', archive:{schema:2,...}, baseSavedAt }
- *        { action:'ai_report_put', day:'YYYY-MM-DD', text:'…', model:'…', facts:{…} }
  *
  * 存储：Blob（strong 一致性）
  *        data/health-v2.json            整份档案（带 savedAt，乐观锁基线）
  *        data/health-v2-backup-*.json   每次写入前的旧版快照（滚动保留 12 份）
- *        data/ai-report-<日期>.json     AI 解读，与病历分开存
  *
  * CORS：默认**不发**任何 CORS 头（同域部署零影响）。跨域部署把允许的完整 origin
  *       写进环境变量 ALLOWED_ORIGINS，只有命中的 origin 才回显。
@@ -33,14 +29,6 @@ const STORE_NAME = "bp-records";
 /* 健康档案（schema v2）：整份档案一个文档，带 savedAt 供前端做乐观锁基线。 */
 const KEY_HEALTH = "data/health-v2.json";
 const HEALTH_BACKUP_PREFIX = "data/health-v2-backup-";
-/* AI 解读：一天一份，与病历分开存。
- * 🔴 为什么不用病历里的字段：AI 段是生成物，可能乱码、可能被模型写歪。
- *    放进 archive 就等于让它参与乐观锁与合并，写坏一次会污染整份病历。
- *    独立 key 的最坏后果只是「那天没有解读」，病历不动。 */
-const AI_REPORT_PREFIX = "data/ai-report-";
-const AI_REPORT_MAX = 800;          // 正文上限（防病态写入）
-const AI_FACTS_MAX = 6000;          // 存档的 facts 上限（便于回溯 AI 当时看到什么）
-
 const store = () => getStore({ name: STORE_NAME, consistency: "strong" });
 
 async function sha256(str) {
@@ -294,27 +282,6 @@ async function handleGet(context) {
   try {
     const url = new URL(request.url);
 
-    /* ---- AI 解读：读某一天的（与病历完全分开存） ----
-     * GET /api/data?ai_report=2026-12-08
-     *   → { ok, day, text, model, savedAt, chars }
-     * 没有就返回空 text，不是 404 —— 前端「还没生成」是常态，不是错误。
-     * 🔴 与 KEY_HEALTH 完全隔离：AI 段写崩、格式烂，都只是这一份没了，病历毫发无损。 */
-    const wantAi = url.searchParams.get("ai_report");
-    if (wantAi) {
-      const day = String(wantAi).slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-        return json({ ok: false, error: "ai_report 参数需要 YYYY-MM-DD" }, 400);
-      }
-      const doc = await s.get(AI_REPORT_PREFIX + day + ".json", { type: "json", consistency: "strong" });
-      if (doc && doc.text) {
-        return json({
-          ok: true, day, text: String(doc.text), model: String(doc.model || ""),
-          savedAt: doc.savedAt || "", chars: String(doc.text).length,
-        });
-      }
-      return json({ ok: true, day, text: "", model: "", savedAt: "", chars: 0 });
-    }
-
     /* ---- 新站健康档案：整份读取（/health.html 用） ----
      * GET /api/data?health=1 → { ok, savedAt, archive:{...}|null }
      * 与 labs 一样是「一份文档」，带 savedAt 供前端做乐观锁基线。 */
@@ -420,35 +387,6 @@ async function handlePost(context) {
         }
         return json({ ok: true, savedAt, counts: { bp: nBp, sessions: nSess, labs: nLabs } });
       });
-    }
-
-    /* ---- AI 解读：写某一天的（可覆盖，同一天重生成） ----
-     * POST { action:'ai_report_put', day:'2026-12-08', text:'…', model:'…', facts:{…} }
-     * 🔴 不加乐观锁：只有本机定时任务在写，不存在两个设备同时改同一天的情况。
-     *    加了反而会让「重新生成」被 409 拦住。
-     * 🔴 数字校验在调用方（生成脚本）做，服务端只管格式与体积 ——
-     *    服务端不该假装自己懂血压，它只负责存。 */
-    if (action === "ai_report_put") {
-      const day = String(body.day || "").slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-        return json({ ok: false, error: "day 需要 YYYY-MM-DD" }, 400);
-      }
-      const text = String(body.text == null ? "" : body.text).trim();
-      if (!text) return json({ ok: false, error: "text 不能为空（空报告不存，免得盖掉好的那份）" }, 400);
-      if (text.length > AI_REPORT_MAX) {
-        return json({ ok: false, error: "text 超出上限（" + AI_REPORT_MAX + " 字），实际 " + text.length }, 400);
-      }
-      const model = String(body.model == null ? "" : body.model).slice(0, 60);
-      let facts = null;
-      if (body.facts && typeof body.facts === "object") {
-        try {
-          const s2 = JSON.stringify(body.facts);
-          if (s2.length <= AI_FACTS_MAX) facts = body.facts;
-        } catch (e) { facts = null; }
-      }
-      const savedAt = new Date().toISOString();
-      await s.setJSON(AI_REPORT_PREFIX + day + ".json", { v: 1, day, text, model, facts, savedAt });
-      return json({ ok: true, day, savedAt, chars: text.length, model });
     }
 
     return json({ ok: false, error: "未知 action：" + action }, 400);

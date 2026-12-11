@@ -27,7 +27,7 @@ self.addEventListener('fetch', e => {
   if (url.pathname.includes('/api/')) return;          // 数据接口不缓存
   /* ★ 2026-12-12：自定义后端地址可能不含 /api/（如 /mydata）——带数据查询参数的一律不缓存，
      否则 GET 拉取落进 cache-first，永远命中旧缓存（409→合并旧档→再 409 死循环）。 */
-  if (url.searchParams.has('health') || url.searchParams.has('token') || url.searchParams.has('ai_report')) return;
+  if (url.searchParams.has('health') || url.searchParams.has('token')) return;
   const isDoc = e.request.mode === 'navigate' || url.pathname === '/' || /\.html?$/.test(url.pathname);
   const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
   if (isDoc || isCode) {

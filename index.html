@@ -1217,17 +1217,6 @@ body[data-wide="1"] table{max-width:780px}
 .bp-rev-tip.info{background:var(--surface-2);border-left-color:var(--ink-3);color:var(--ink-2)}
 .bp-rev-foot{margin-top:var(--s4);font-size:calc(var(--t-label) * var(--scale));
   color:var(--ink-3);line-height:1.6}
-/* AI 解读段：与规则版视觉上分开，一眼能看出哪部分是模型写的 */
-.bp-rev-ai{margin-top:var(--s4)}
-.bp-rev-ai:empty{display:none}
-.bp-rev-ai-hd{font-size:calc(var(--t-label) * var(--scale));font-weight:600;
-  color:var(--accent);letter-spacing:.02em;margin-bottom:var(--s2)}
-.bp-rev-ai-tx{font-size:calc(var(--t-sub) * var(--scale));line-height:1.7;color:var(--ink-2);
-  white-space:pre-wrap;word-break:break-word;
-  background:var(--accent-soft);border-left:3px solid var(--accent-line);
-  border-radius:var(--r-ctrl);padding:10px 12px}
-.bp-rev-ai-tx.bp-rev-ai-dim{background:var(--surface-2);border-left-color:var(--rule);
-  color:var(--ink-3)}
 /* 打印：折叠的细节也要进纸面（JS 会先 open，这里兜一层，防 JS 没跑到） */
 @media print{.bp-rev-body{display:block !important}}
 
@@ -3953,28 +3942,6 @@ const cloud = {
       const ct = String(r.headers.get('content-type') || '').toLowerCase();
       return ct.indexOf('json') >= 0;
     } catch (e) { return false; }
-  },
-
-  /** 拉某一天的 AI 解读（只读）。
-   *  与病历完全分开的后端 key（data/ai-report-<day>.json），所以这里也不碰 archive。
-   *  返回 { ok:true, text, model, savedAt } / { ok:false, error } —— 没有那天就是 text:''，
-   *  不是错误：还没到生成时间本来就该空着。 */
-  async getAiReport(day) {
-    /* ★ 本机模式直接短路：AI 解读本来就存在云端（data/ai-report-<day>.json），
-       本机没有这个仓库，发请求只是白等一次超时。 */
-    if (isLocalMode()) return noCloud();
-    const token = this.getToken();
-    if (!token) return noCloud();
-    if (!navigator.onLine) return { ok: false, error: '当前离线', offline: true };
-    try {
-      const { url, headers } = authParts(this.getBase(), token, '?ai_report=' + encodeURIComponent(day));
-      const r = await fetch(url, { cache: 'no-store', headers });
-      if (r.status === 401) return { ok: false, error: '口令不正确', badToken: true };
-      if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
-      return await r.json();
-    } catch (e) {
-      return { ok: false, error: String((e && e.message) || e) };
-    }
   },
 
   /** 拉取云端档案。返回 {ok, savedAt, archive} 或 {ok:false, error} */
@@ -8053,118 +8020,6 @@ function aiMemInject(list) {
   return head + '\n' + body;
 }
 
-/* ==== js/aiReportCheck.js ==== */
-/* ============================================================
-   AI 解读文本的校验（纯函数、零依赖）
-   ★ 这是整条链路唯一防幻觉的地方，服务端与前端共用同一份规则：
-     定时任务推送前用它拦，App 显示前再用它验一次（防旧数据/被改过的数据）。
-   ★ 校验思路（为什么不校验所有数字）：
-     要求 AI 说全数字是不现实的，但**它说的每个数都必须在 facts 里出现过**。
-       1) 三位以上的裸数字：142 / 165 / 3100 —— 血压值与脱水量都在这个量级
-       2) 任何带单位的数字：88 mmHg / 3.1 kg / 62.5 kg / 74 bpm / 25%
-     一两位的数字（「5 次」「8 点」「12 月」）不校验 —— 误报率高到没法用，
-     而它们恰好也不是会致错的那个量级。
-   ============================================================ */
-
-/** 正文长度上限。服务端存 800，这里更严：一段话就该这么长，长了说明在套模板。 */
-const AI_TEXT_MAX = 400;
-/** 段数上限 */
-const AI_TEXT_MAX_PARA = 3;
-
-/** 这些词一出现就该拒：用药与处方是医生的事，AI 不许给。 */
-const AI_TEXT_REDLINE = [
-  '加药', '减药', '加量', '减量', '停药', '换药',
-  '调整脱水', '调整干体重', '加大剂量', '减少剂量', '调整用药'
-];
-
-/* 变体选择符 \uFE0F 单拎出来（放字符类里会被当成"组合字符"）：单它一个不算 emoji，带上它的基本都是 */
-const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{1F000}-\u{1F02F}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}/u;
-const UNIT_RE = /(\d+(?:\.\d+)?)\s*(?:mmHg|kg|mL|ml|毫升|bpm|%)/gi;
-
-/** 文本里「需要被核对」的数字集合（归一化：去前导零） */
-function aiTextNumbers(t) {
-  const out = new Set();
-  const push = x => {
-    const n = Number(x);
-    if (Number.isFinite(n)) out.add(String(n));
-  };
-  (String(t).match(/\d{3,}(?:\.\d+)?/g) || []).forEach(push);
-  const re = new RegExp(UNIT_RE.source, 'gi');
-  let m;
-  while ((m = re.exec(String(t)))) push(m[1]);
-  return out;
-}
-
-/** 把所有 facts（含 ruleText 这种字符串）里的数字摊平成集合
- *  ★ 同时收进「取整形式」：facts 里是 157.5，人写「157」是很自然的取整，
- *    不放行会天天误报；但 156 这种改过的数仍然会被拒（它不是任何一处的取整）。
- *    这是「允许取整、不允许改数」的边界。 */
-function aiFactNumbers(obj, set) {
-  const acc = set || new Set();
-  if (obj === null || obj === undefined) return acc;
-  if (typeof obj === 'number') {
-    if (!Number.isFinite(obj)) return acc;
-    acc.add(String(obj));
-    if (!Number.isInteger(obj)) {
-      acc.add(String(Math.round(obj)));
-      acc.add(String(Math.floor(obj)));
-      acc.add(String(Math.ceil(obj)));
-    }
-    return acc;
-  }
-  if (typeof obj === 'string') {
-    (obj.match(/\d+(?:\.\d+)?/g) || []).forEach(x => {
-      const n = Number(x);
-      acc.add(String(n));
-      if (!Number.isInteger(n)) {
-        acc.add(String(Math.round(n)));
-        acc.add(String(Math.floor(n)));
-        acc.add(String(Math.ceil(n)));
-      }
-    });
-    return acc;
-  }
-  if (Array.isArray(obj)) {
-    obj.forEach(x => aiFactNumbers(x, acc));
-    return acc;
-  }
-  if (typeof obj === 'object') {
-    Object.keys(obj).forEach(k => aiFactNumbers(obj[k], acc));
-  }
-  return acc;
-}
-
-/**
- * 校验 AI 文本。
- * @param {string} text    AI 写的那段
- * @param {object} facts   bpReviewFacts() 的产物
- * @param {string} ruleText 规则版正文（里面的数字同样算「出现过」）
- * @returns {{ok:boolean, errs:string[]}}
- */
-function aiReportCheck(text, facts, ruleText = '') {
-  const t = String(text == null ? '' : text).trim();
-  if (!t) return { ok: false, errs: ['AI 文本是空的'] };
-  const errs = [];
-
-  if (t.length > AI_TEXT_MAX) errs.push('太长：' + t.length + ' 字（上限 ' + AI_TEXT_MAX + '）');
-  if (/^#{1,6}\s/m.test(t)) errs.push('出现了 markdown 标题（#）');
-  if (EMOJI_RE.test(t)) errs.push('出现了 emoji');
-
-  const paras = t.split(/\n\s*\n/).filter(x => x.trim());
-  if (paras.length > AI_TEXT_MAX_PARA) {
-    errs.push('段数太多：' + paras.length + ' 段（上限 ' + AI_TEXT_MAX_PARA + '）');
-  }
-  const red = AI_TEXT_REDLINE.filter(w => t.includes(w));
-  if (red.length) errs.push('出现治疗建议词：' + red.join('、'));
-
-  const allowed = aiFactNumbers(facts, new Set());
-  aiFactNumbers(ruleText, allowed);
-  const bad = [...aiTextNumbers(t)].filter(x => !allowed.has(x));
-  if (bad.length) errs.push('出现 facts 里没有的数字：' + bad.join('、') + '（疑似编造）');
-
-  return { ok: !errs.length, errs };
-}
-
 /* ==== js/ui/components.js ==== */
 /* ============================================================
    健康档案 · UI 运行时：组件工厂 + 反馈（Toast/Sheet）
@@ -9544,7 +9399,6 @@ window.__ha.dailyMedsView = { render: render };
 
 
 
-
 let pad = { slot: 'sys', sys: '', dia: '', hr: '' };
 /* 6 秒撤销窗口内连删的累积栈：toast 只有一个，撤销要能恢复全部（见 data-del/data-meddel） */
 let pendingUndo = [];
@@ -10513,85 +10367,11 @@ function renderReviewCard(s, tg, want) {
         <div class="tiles">${tiles}</div>
         ${linesHTML ? `<div class="bp-rev-lines">${linesHTML}</div>` : ''}
         ${tipsHTML ? `<div class="bp-rev-tips">${tipsHTML}</div>` : ''}
-        <div class="bp-rev-ai"></div>
-        <div class="bp-rev-foot">数字由本机规则计算，不是医嘱；AI 那一段是每天 23:50 由定时任务生成的，仅供参考。</div>
+        <div class="bp-rev-foot">数字由本机规则计算，不是医嘱。</div>
       </div>
     </details>
   </section>`
   };
-}
-
-/* ── AI 解读：异步补进卡片 ──
-   ★ 为什么不阻塞渲染：规则版是确定的、立刻能看；AI 段要一次网络请求，
-     卡在上面等会让整个报告页转圈。先出数字，AI 段后到。
-   ★ 没有口令 / 离线时整块不出现 —— 那不是错误，是「这台设备本来就没接云端」，
-     显示一行红字只会让人以为坏了。
-   ★ 拿到文本后再用同一份规则验一次：云端存的可能是旧版本写的，
-     或者被人改过；校验不过宁可不显示，也不让编造的数字进报告页。 */
-const AI_CACHE_TTL = 30 * 60e3;
-
-function aiCacheKey(day) { return 'healthArchive.airep.' + day; }
-
-function readAiCache(day) {
-  try {
-    const raw = localStorage.getItem(aiCacheKey(day));
-    if (!raw) return null;
-    const o = JSON.parse(raw);
-    if (!o || !o.at || !o.text) return null;
-    if (Date.now() - o.at > AI_CACHE_TTL) return null;
-    return o;
-  } catch (e) { return null; }
-}
-function writeAiCache(day, j) {
-  try {
-    if (!j || !j.text) return;
-    localStorage.setItem(aiCacheKey(day), JSON.stringify({ text: j.text, at: Date.now(), model: j.model || '' }));
-  } catch (e) { /* 存不下就算了，下次再请求一次 */ }
-}
-
-function paintAi(box, text, bad) {
-  box.innerHTML = `<div class="bp-rev-ai-hd">AI 解读${bad ? '' : ' · 仅供参考'}</div>` +
-    `<div class="bp-rev-ai-tx">${esc(text)}</div>`;
-}
-
-function fillAiInto(root, day, rev) {
-  const box = $('.bp-rev-ai', root);
-  if (!box) return;
-  const token = cloud.getToken();
-  if (!token || !navigator.onLine) return;     // 没接云端：整块留空，不显示错误
-
-  const facts = bpReviewFacts(rev);
-  const cached = readAiCache(day);
-  if (cached) {
-    const v = aiReportCheck(cached.text, facts, rev.text);
-    if (v.ok) paintAi(box, cached.text, false);
-    return;
-  }
-
-  box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div><div class="bp-rev-ai-tx bp-rev-ai-dim">正在取…</div>';
-  cloud.getAiReport(day).then(j => {
-    if (!root.contains(box)) return;           // 期间切了页面，别往已卸载的节点里写
-    if (!j || !j.ok) {
-      box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div>' +
-        `<div class="bp-rev-ai-tx bp-rev-ai-dim">取不到（${esc((j && j.error) || '网络')}）</div>`;
-      return;
-    }
-    if (!j.text) {
-      box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div>' +
-        '<div class="bp-rev-ai-tx bp-rev-ai-dim">这一天还没有解读（每天 23:50 生成，需要电脑开着）</div>';
-      return;
-    }
-    const v = aiReportCheck(j.text, facts, rev.text);
-    if (!v.ok) {
-      box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div>' +
-        `<div class="bp-rev-ai-tx bp-rev-ai-dim">这一段没通过数字校验，先不显示（${esc(v.errs[0])}）</div>`;
-      return;
-    }
-    writeAiCache(day, j);
-    paintAi(box, j.text, false);
-  }).catch(() => {
-    if (root.contains(box)) box.innerHTML = '';
-  });
 }
 
 /* ── 报告（P1） ──
@@ -10807,9 +10587,6 @@ function renderReport(root) {
     reportUI.reviewDay = d;
     renderReport(root);
   });
-
-  /* AI 段异步补进来（不阻塞上面的数字） */
-  if (review) fillAiInto(root, review.day, review.rev);
 
   const pb = $('#btnPrint', root);
   if (pb) pb.onclick = () => {
@@ -14768,7 +14545,7 @@ function renderData(root) {
         more: `<span class="sub">${on ? '已开启' : '已关闭'}</span>`,
         body: `<div class="stack-2">
           <div class="row wrap">
-            <span class="sub grow">每天凌晨把全量档案（含 AI 解读）发到邮箱</span>
+            <span class="sub grow">每天凌晨把全量档案发到邮箱</span>
             <button type="button" class="chip" id="btnMailBk" aria-pressed="${on}">${on ? '已开启' : '已关闭'}</button>
           </div>
           <div class="hint">${on

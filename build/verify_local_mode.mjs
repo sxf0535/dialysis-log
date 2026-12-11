@@ -69,11 +69,9 @@ fetchCalls = [];
 const rPull = await store.cloud.pull();
 ok('pull() 返回 local:true', rPull.ok === false && rPull.local === true, JSON.stringify(rPull));
 const rPush = await store.cloud.push(store.get(), '');
-ok('push() 返回 local:true', rPush.ok === false && rPush.local === true, JSON.stringify(rPush));
-const rAi = await store.cloud.getAiReport('2026-12-09');
-ok('getAiReport() 返回 local:true', rAi.ok === false && rAi.local === true, JSON.stringify(rAi));
-ok('pushBeacon() 返回 false', store.cloud.pushBeacon(store.get(), '') === false);
-ok('★ 以上四次调用，fetch 一次都没发', fetchCalls.length === 0, '实际发了 ' + fetchCalls.length + ' 次：' + fetchCalls.join(', '));
+  ok('push() 返回 local:true', rPush.ok === false && rPush.local === true, JSON.stringify(rPush));
+  ok('pushBeacon() 返回 false', store.cloud.pushBeacon(store.get(), '') === false);
+  ok('★ 以上三次调用，fetch 一次都没发', fetchCalls.length === 0, '实际发了 ' + fetchCalls.length + ' 次：' + fetchCalls.join(', '));
 
 /* 写入路径：不能因为短路把本地持久化也弄丢 */
 const before = store.counts().bp;
