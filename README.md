@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/sxf0535/dialysis-log/actions/workflows/tests.yml/badge.svg)](https://github.com/sxf0535/dialysis-log/actions/workflows/tests.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![single file](https://img.shields.io/badge/单文件-891%20KB-lightgrey)
+![single file](https://img.shields.io/badge/单文件-878%20KB-lightgrey)
 ![deps](https://img.shields.io/badge/运行时依赖-0-lightgrey)
 
 > **A self-hosted record book for hemodialysis patients.** Single HTML file, works offline,
@@ -101,7 +101,7 @@
 ## 技术上，它是这样的
 
 - **单文件，但不是"糊成一坨"**：`app/` 下 33 个模块分四层（`schema` 纯数据 / `calc` 纯函数 /
-  `store` 存储与同步 / `views` 渲染），构建时内联成一个 891 KB 的 HTML。产物里没有 `import`、
+  `store` 存储与同步 / `views` 渲染），构建时内联成一个约 878 KB（899,293 字节）的 HTML。产物里没有 `import`、
   没有外部 CDN，所以能 `file://` 双击跑。
 - **算出来的东西不入库**：达标率、Kt/V、URR、趋势全是现算，落盘的只有原始记录 ——
   所以不会出现"存的数和算的数打架"。这是 `docs/data-model.md` 开头那三条铁律的由来。
