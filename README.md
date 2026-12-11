@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/sxf0535/dialysis-log/actions/workflows/tests.yml/badge.svg)](https://github.com/sxf0535/dialysis-log/actions/workflows/tests.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![single file](https://img.shields.io/badge/单文件-878%20KB-lightgrey)
+![single file](https://img.shields.io/badge/单文件-离线可用-lightgrey)
 ![deps](https://img.shields.io/badge/运行时依赖-0-lightgrey)
 
 > **A self-hosted record book for hemodialysis patients.** Single HTML file, works offline,
@@ -100,17 +100,17 @@
 
 ## 技术上，它是这样的
 
-- **单文件，但不是"糊成一坨"**：`app/` 下 33 个模块分四层（`schema` 纯数据 / `calc` 纯函数 /
-  `store` 存储与同步 / `views` 渲染），构建时内联成一个约 878 KB（899,293 字节）的 HTML。产物里没有 `import`、
+- **单文件，但不是"糊成一坨"**：`app/` 下的模块分四层（`schema` 纯数据 / `calc` 纯函数 /
+  `store` 存储与同步 / `views` 渲染），构建时内联成一个 HTML。产物里没有 `import`、
   没有外部 CDN，所以能 `file://` 双击跑。
 - **算出来的东西不入库**：达标率、Kt/V、URR、趋势全是现算，落盘的只有原始记录 ——
   所以不会出现"存的数和算的数打架"。这是 `docs/data-model.md` 开头那三条铁律的由来。
-- **861 条断言跑在 Node 里**：不用浏览器、不用 `npm install`，`node build/run_tests.mjs`
+- **断言跑在 Node 里**：不用浏览器、不用 `npm install`，`node build/run_tests.mjs`
   十几秒跑完，CI 每个提交都跑一遍。能这么测，是因为计算层全是纯函数。
   **覆盖的是计算、合并与云函数**（派生量、场景判定、合并、示例数据、引导状态、后端 CORS / 鉴权 / 乐观锁）；
   视图与交互由真浏览器验收覆盖：冒烟（`npm run smoke`：打开 → 录入 → 刷新还在）＋
-  十个 UI 验收（`npm run test:ui`：用药页 / 费用双金额 / 费用依赖 / 透析费用卡 / 服药流水账 /
-  只记用药 / 抽屉竞态 / 密集图表 / 小修组合 / IDH 入口，190 断言）。
+  UI 验收（`npm run test:ui`：用药页 / 费用双金额 / 费用依赖 / 透析费用卡 / 服药流水账 /
+  只记用药 / 抽屉竞态 / 密集图表 / 小修组合 / IDH 入口）。
   本机存储失败、Service Worker 仍不在其中 —— 全绿不等于没 bug。
 - **多设备合并靠墓碑**：删除记 `meta.deleted[id]`，每条记录带 `updatedAt`，
   两台设备同时改也不会把删掉的东西复活。
@@ -205,7 +205,7 @@ python build/build_single.py
 
 # 验收（全部纯逻辑断言，不用浏览器、不连网）
 node build/run_tests.mjs
-# → 19 个脚本、861 条断言、0 失败
+# → 全部脚本、全部断言、0 失败
 
 # 也可以单个跑，出错时定位更快
 node build/verify_local_mode.mjs    # 本机模式下不发任何网络请求
@@ -219,24 +219,24 @@ node build/verify_ai_privacy.mjs   # AI Key 加密、记忆不随档案走、清
 # 开发期工具（可选）：要先 npm install 装开发依赖；应用本身仍然零运行时依赖
 npm run lint                       # ESLint：未定义变量、死代码
 npm run smoke                      # 真浏览器冒烟（首次要 npx playwright install chromium）
-npm run test:ui                    # 六个 UI 验收：用药页 / 费用 / 透析费用卡 / 服药流水账（同上需浏览器）
+npm run test:ui                    # UI 验收：用药页 / 费用 / 透析费用卡 / 服药流水账（同上需浏览器）
 
 # 重新生成示例数据快照（demo/demo-data.json）；加 --today 2026-12-10 可固定基准日
 # 改了 app/js/demoData.js 却不更新快照，verify_demo.mjs 会红
 node build/make_demo.mjs
 
-# 重新生成 README 六张截图（示例数据、420 宽整页）；改了界面就跑一次
+# 重新生成 README 截图（示例数据、420 宽整页）；改了界面就跑一次
 node build/make_screenshots.js
 ```
 
 源码结构：
 
 ```
-app/js/           33 个模块、约 1.52 万行
+app/js/           源码模块（数据层 / views 页面 / ui 组件）
   ├── *.js        数据层：schema / calc / store / metricsData / bpReview …
   ├── views/      页面：今日（血压/用药）/ 透析 / 化验 / 我的 / 引导；费用录入共用组件 feeEntry
   └── ui/         组件与图表
-build/            构建与验收脚本（verify_*.mjs 零依赖，只用 Node 内置模块；smoke 与六个 UI 验收用 Playwright）
+build/            构建与验收脚本（verify_*.mjs 零依赖，只用 Node 内置模块；smoke 与 UI 验收用 Playwright）
 self-host/         可选后端与定时脚本（云函数 + 备份/日报）—— 见下方说明
 demo/             示例数据快照
 docs/             文档与截图

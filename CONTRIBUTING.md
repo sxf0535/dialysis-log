@@ -26,18 +26,19 @@ npm install                       # 可选：装开发依赖
 npm run lint                      # ESLint
 npx playwright install chromium   # 首次跑冒烟前
 npm run smoke                     # 真浏览器：打开 → 录入 → 刷新还在
-npm run test:ui                   # 真浏览器：六个 UI 验收（用药页 / 费用 / 服药流水账）
+npm run test:ui                   # 真浏览器：UI 验收（用药页 / 费用 / 服药流水账）
 python build/build_single.py      # 改了 app/ 就重建产物
 ```
 
 ## 提交前自检
 
-- [ ] `node build/run_tests.mjs` 全绿（当前 861 条）
+- [ ] `node build/run_tests.mjs` 全绿
 - [ ] 动了视图：`npm run smoke` 与 `npm run test:ui` 全绿
 - [ ] 改了 `app/` 就重建了 `index.html`，并一起提交
 - [ ] 改了计算口径，同步改了 `build/verify_*.mjs` 里的手算期望值
 - [ ] 动了 `schema.js`，在 PR 里说明老数据怎么兼容（`normalize()` 补了什么）
-- [ ] 数字没漂：README、`docs/`、PR 模板、CI job 名里的断言数、脚本数、指标数、产物大小
+- [ ] 文档里**没有写具体的断言数、脚本数、产物体积** —— 这些数字会漂移（2026-12-11 一次漂了 4 处），
+      要看就跑命令看输出。例外：`tests.yml` 的 job 名「断言（861 条）」与分支保护的必需检查绑定，改名要同步改规则集
 - [ ] 改动写进了 [CHANGELOG.md](CHANGELOG.md) 的"未发布"段
 
 ## 几条不能破的线

@@ -12,7 +12,7 @@
 
 | 路径 | 是什么 | 能直接双击打开吗 |
 |---|---|---|
-| `index.html`（仓库根） | **构建产物**，`app/` 全部内联成的一个文件，878 KB（899,293 字节） | ✅ 能，`file://` 直接跑 |
+| `index.html`（仓库根） | **构建产物**，`app/` 全部内联成的一个文件 | ✅ 能，`file://` 直接跑 |
 | `app/index.html` | **源码入口**，用 `<script type="module">` 引 `app/js/main.js` | ❌ 不能，会白屏 |
 
 **为什么 `app/index.html` 双击白屏**：ES module 在 `file://` 下被浏览器按跨域拦掉，
@@ -75,7 +75,7 @@ app/js/
 **分层是硬的，不是风格问题**：
 
 - `calc.js` 里全是纯函数 —— 同样的输入永远同样的输出，不碰 `localStorage`、不读 `document`。
-  所以 861 条断言能在 Node 里直接跑，不用开浏览器。
+  所以断言能在 Node 里直接跑，不用开浏览器。
 - `schema.js` 只管"数据长什么样"，不知道页面。
 - `views/*` 负责拼 HTML（这个项目用 `innerHTML` 字符串拼接，没有虚拟 DOM、没有框架依赖）。
 
@@ -133,12 +133,12 @@ app/js/
 ## 七、提交前
 
 ```bash
-node build/run_tests.mjs       # 861 条断言，全绿再提
+node build/run_tests.mjs       # 全部断言，全绿再提
 python build/build_single.py   # 改了 app/ 就必须重建产物并一起提交
 npm run lint                   # 装了开发依赖的话：ESLint 也得全绿
 npm run smoke                  # 动了视图或产物的话：真浏览器跑一遍「打开 → 录入 → 刷新还在」
-npm run test:ui                # 动了用药页/费用/透析费用卡/服药流水：十个 UI 验收（190 断言）
-node build/make_screenshots.js # 动了界面：重生成 README 六张截图（示例数据）
+npm run test:ui                # 动了用药页/费用/透析费用卡/服药流水：UI 验收
+node build/make_screenshots.js # 动了界面：重生成 README 截图（示例数据）
 ```
 
 **产物要一起提交**：GitHub Pages / EdgeOne 部署的是仓库里的 `index.html`。

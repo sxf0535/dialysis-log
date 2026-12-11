@@ -7,7 +7,7 @@
 
 透析患者自用健康档案。单文件、零运行时依赖的纯前端应用：
 
-- 源码在 `app/`，构建产物是仓库根的 **`index.html`**（878 KB / 899,293 字节）。
+- 源码在 `app/`，构建产物是仓库根的 **`index.html`**。
 - 部署出去的是产物，不是源码 —— **改了 `app/` 必须重新构建并把 `index.html` 一起提交**，
   否则 CI 的「产物是否最新」job 会红。
 - 构建：`python build/build_single.py`（只用标准库）。写产物时带 `newline="\n"`，产物是纯 LF。
@@ -16,10 +16,10 @@
 
 | 命令 | 干什么 | 现状 |
 |---|---|---|
-| `node build/run_tests.mjs`（= `npm test`） | 纯逻辑断言，不需要 `npm install` | 19 脚本 / 861 断言 |
+| `node build/run_tests.mjs`（= `npm test`） | 纯逻辑断言，不需要 `npm install` | 必须全绿 |
 | `npm run lint` | ESLint（`js.configs.recommended` + 两条微调） | 需 `npm ci` |
-| `npm run smoke` | 真浏览器：打开 → 录入 → 刷新还在 | 6 步 |
-| `npm run test:ui` | 10 个真浏览器验收脚本 | 合计 190 断言 |
+| `npm run smoke` | 真浏览器：打开 → 录入 → 刷新还在 | 必须全绿 |
+| `npm run test:ui` | 真浏览器验收脚本（`build/verify_*.js`） | 必须全绿 |
 | `python build/build_single.py` | 重新生成 `index.html` | 改 `app/` 后必跑 |
 
 ## 红线（不能破）
@@ -39,9 +39,10 @@
   **Node 侧**读时间（`new Date(e.at).getHours()`、`todayStr()`）。CI runner 是 UTC，
   两边差 8 小时。`build/_app_url.js` 最前面已经 `process.env.TZ = 'Asia/Shanghai'` 对齐
   —— **不要删掉那一行**，删了 CI 的 `verify_daily_meds.js` B12 会红。
-- **文档数字会漂移**：`861` / `190` / `878 KB` / `19 个脚本` 这些数字手写在
-  `README.md`、`docs/develop.md`、`CHANGELOG.md` 多处。改任何一个都要**全仓 grep**，
-  不要只改 README（2026-12-11 一次漂移了 4 处）。
+- **文档里不写具体的断言数、脚本数、产物体积**。这些数字会漂移（2026-12-11 一次漂了 4 处：
+  `develop.md` 的 891 KB、README 的"十个"却只列 9 项、`CHANGELOG` 的 158 与 190 自相矛盾）。
+  要看实际数字就跑命令看输出；改文档时**不要**再把具体数字写回去。
+  唯一例外：`tests.yml` 的 job 名「断言（861 条）」与分支保护的必需检查绑定，改名要同步改规则集。
 - **Pages 版功能不完整**：`https://sxf0535.github.io/dialysis-log/` 从仓库根发布，
   而根目录只有 `index.html` → `sw.js` 与 `health.webmanifest` 都 404（无离线、不能安装为应用）。
   经 http 访问还会先弹口令门（`DEFAULT_BASE='/api/data'` 连不到后端）；`file://` 双击打开则直接进应用。

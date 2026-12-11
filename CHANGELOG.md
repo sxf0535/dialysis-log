@@ -18,11 +18,11 @@
   录入抽成共用组件 `views/feeEntry.js`，费用页与透析页费用卡（`views/dialysisFee.js`）共用一份规则
 - 一级板块「血压」改名「今日」（路由 id 不动，老书签不断），分段加「用药」
 - AI：`fill_expense` 支持原价参数与校验；费用查询统计原价 / 医保覆盖率；AI 落库带原价
-- 十个真浏览器 UI 验收（`npm run test:ui`，190 断言）：用药页 / 费用双金额 / 费用依赖 /
+- 真浏览器 UI 验收（`npm run test:ui`）：用药页 / 费用双金额 / 费用依赖 /
   透析费用卡 / 服药流水账 / 只记用药 / 抽屉竞态 / 密集图表 / 小修组合 / IDH 入口；
   `build/_app_url.js` 带产物新鲜度防呆
 - 示例数据展示新功能：scope=other 日常药两种 + 近 7 天服药流水 + 带原价的透析费；
-  README 截图增至六张（`build/make_screenshots.js` 可重生成）
+  README 截图增补（`build/make_screenshots.js` 可重生成）
 - `SECURITY.md`：怎么私下报漏洞、什么算漏洞、自建后端必须做的事、已知的历史泄露与未修项
 - `CONTRIBUTING.md`：环境、提交前自检、几条不能破的线
 - `CHANGELOG.md`：本文件
@@ -49,7 +49,7 @@
   `add` / `del` / `replace` / `report` / `backup` / `labs_put` 六个写动作，
   以及 `?report=` / `?reports` / `?labs` 三个读分支。
   前端与两个定时脚本只用 `?health=1` / `?ai_report=` / `health_put` / `ai_report_put`，
-  删掉后接口面只剩这四个（文件 1598 行 → 465 行；`verify_cloud_data.mjs` 27 条断言全过）
+  删掉后接口面只剩这四个（`verify_cloud_data.mjs` 全过）
 
 ### Fixed
 
@@ -98,7 +98,7 @@
   跳转更新 sessionUI.date 并重绘（原来停在别的日期会渲染错场次）
 - 结束透析后快捷键盘不再写进只读的干体重格：quickCurKey 按可用格回退
   （q.slot 残留 'dw' 时按键看似失灵）；自用版顺删 dailyMeds 死变量 endedMeds
-  （verify_small_fixes 12→15；README/截图/断言数终 sync：861 逻辑 + 190 UI）
+  （verify_small_fixes 12→15；README/截图/断言数终 sync）
 - 自检同步批：labs 用药方案补 scope=other 的「其他药」chip/列表标签/提示
   （原来在化验页编辑其他药会被误存成 daily，从用药页消失）；
   镜像到自用版：dailyMeds 三处码点截断、AI 记录 src:'ai' 溯源（ask 三处 + 血压页「AI 记的」徽章）、
