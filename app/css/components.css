@@ -1,0 +1,997 @@
+/* ============================================================
+   健康档案 · 组件层（v2 §5.4：12 组件 + 3 状态组件）
+   每个组件含：默认 / hover / active / disabled / focus / 空错态
+   触控目标 ≥44px，主按钮 52px（透析患者手抖、末梢神经病变）
+   ============================================================ */
+
+/* ── 1. AppBar ── */
+.appbar{display:flex;align-items:center;gap:var(--s3);min-height:52px;padding:var(--s2) 0}
+.appbar .brand{display:flex;align-items:center;gap:var(--s2);min-width:0}
+.appbar .logo{width:28px;height:28px;flex:none;border-radius:9px;background:var(--accent);color:var(--on-accent);
+  display:grid;place-items:center;font-size:15px;font-weight:700}
+.appbar .title{font-size:calc(var(--t-h3) * var(--scale));font-weight:600;letter-spacing:-.025em;white-space:nowrap}
+.appbar .ctx{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);white-space:nowrap}
+.appbar .acts{margin-left:auto;display:flex;align-items:center;gap:var(--s2)}
+
+/* 顶栏心电装饰：监护仪扫描笔效果，纯 CSS、无 JS。
+   波形本身静止；动的是盖在 SVG 上的遮罩窗口 —— 窗口宽 = 拖尾长度，渐变「左透明 → 右实」，
+   整体从左外侧扫到右外侧，于是线头是实的、身后渐淡消失，扫完一圈再从左边重新出现。
+   ★ 第一版做成了「整条波形横向滚动」（珍珠一样连着的周期），方向是右→左，两侧都实，
+     不像监护仪。现在改成单线划过 + 拖尾消失。 */
+.appbar .ecg{position:relative;flex:1 1 auto;min-width:0;max-width:200px;height:22px;overflow:hidden;
+  --ecg-tail:48px;color:var(--accent);opacity:.58}
+/* ★ SVG 绝对定位：放正常流里会把顶栏从 52 撑到 64（多出 12px，试过固定 height / align-self 都无效）。
+   抽离出流后高度完全由 .ecg 的 22px 决定。 */
+.appbar .ecg svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;
+  -webkit-mask-image:linear-gradient(90deg,transparent,currentColor 55%);mask-image:linear-gradient(90deg,transparent,currentColor 55%);
+  -webkit-mask-size:var(--ecg-tail) 100%;mask-size:var(--ecg-tail) 100%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  animation:ecg-sweep 6s linear infinite}
+/* 起点窗口整个在左外侧（右边缘正好贴 0），终点整个在右外侧（左边缘 = 容器宽）→ 无缝回位 */
+@keyframes ecg-sweep{
+  from{-webkit-mask-position:calc(-1 * var(--ecg-tail)) 0;mask-position:calc(-1 * var(--ecg-tail)) 0}
+  to{-webkit-mask-position:calc(100% + var(--ecg-tail)) 0;mask-position:calc(100% + var(--ecg-tail)) 0}
+}
+/* 手机：顶栏只剩 40～85px 可放（360 宽 55px / 390 宽 85px），所以这里不用固定 max-width，
+   让它吃掉全部空隙；拖尾同步缩短到 32px（窗口再加长就快赶上容器宽度，又变成"整条都亮"了）。
+   间距从 s3 收到 s2，四个元素 3 条间隙共省 12px，全给波形。 */
+@media (max-width:640px){
+  .appbar{gap:var(--s2)}
+  .appbar .ecg{max-width:none;height:20px;--ecg-tail:28px}
+}
+/* ≤380 只剩 55px 左右，28px 的窗口占 51%，再收一档保持 ≤50% */
+@media (max-width:380px){
+  .appbar .ecg{--ecg-tail:24px}
+}
+/* 减少动效：全局规则把时长压到 .001ms 但 infinite 仍会狂刷帧，这里直接停掉；
+   停掉后窗口留在左外侧会全不可见，所以把遮罩去掉，静态显示整条波形。 */
+@media (prefers-reduced-motion:reduce){
+  .appbar .ecg svg{animation:none;-webkit-mask-image:none;mask-image:none}
+}
+
+/* ── 2. TabBar ── */
+.tabbar{padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+/* 5 列：两个板块 + AI + 两个板块。中间列 auto 由按钮自己定宽（46），
+   两侧各 1fr 平分剩余空间 —— 390 屏下每项约 75px，够放图标+两字标签。 */
+.tabbar .items{display:grid;grid-template-columns:1fr 1fr auto 1fr 1fr;align-items:center}
+.tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:48px;border:0;background:none;cursor:pointer;color:var(--ink-3);
+  font-size:calc(var(--t-label) * var(--scale));font-weight:500;border-radius:var(--r-ctrl);padding:2px 0}
+.tabbar button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button:hover{color:var(--ink-2)}
+.tabbar button[aria-current="page"]{color:var(--accent);font-weight:600}
+.tabbar button[aria-current="page"] svg{stroke-width:2}
+
+/* ── 3. Segmented ── */
+.segmented{display:inline-flex;background:var(--surface);border:1px solid var(--rule);
+  border-radius:var(--r-pill);padding:3px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.segmented::-webkit-scrollbar{display:none}
+.segmented button{flex:none;border:0;background:none;cursor:pointer;color:var(--ink-2);
+  font-size:calc(var(--t-sub) * var(--scale));font-weight:500;padding:7px 14px;min-height:36px;
+  border-radius:var(--r-pill);white-space:nowrap;transition:background .15s,color .15s}
+.segmented button:hover{color:var(--ink)}
+.segmented button[aria-pressed="true"]{background:var(--paper);color:var(--accent);font-weight:600;box-shadow:var(--shadow-hair)}
+/* 置灰档位：保留占位、点不动。不用 display:none，否则容器高度变化会让整页跳动。
+   ★ 放在 :hover / [aria-pressed] 之后，否则高亮规则会把置灰盖住。 */
+.segmented button:disabled{opacity:.38;cursor:not-allowed;color:var(--ink-2)}
+.segmented button:disabled:hover{color:var(--ink-2)}
+.segmented button[aria-pressed="true"]:disabled{background:none;color:var(--ink-2);font-weight:500;box-shadow:none}
+/* ★ 2026-12-05：趋势区间档从 4 个变成 5 个（加了「今天」），360 宽的卡片只有 296px，
+   按钮合计 326px → 「全部」会被挤到横向滚动区外（要滑才看得见，等于藏起来了）。
+   收完是 253px（360 宽只剩 263px 可用），两端各留几像素余量，别卡到刚好。
+   只在这一行收紧内边距与字号，不全局改 .segmented（今日/报告那条 tab 还够宽）。 */
+@media (max-width:400px){
+  .chart-tools .segmented button{padding-left:8px;padding-right:8px;
+    font-size:calc(var(--t-sub) * var(--scale) - 1px)}
+}
+.seg-scroll{padding:var(--s2) 0;overflow-x:auto;scrollbar-width:none}
+.seg-scroll::-webkit-scrollbar{display:none}
+
+/* ── 4. Card / StatTile ── */
+.card{background-color:var(--surface);background-image:var(--grain);
+  background-size:128px 128px;image-rendering:pixelated;
+  border:1px solid var(--rule);border-radius:var(--r-card);padding:var(--s4)}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s3)}
+.card-hd h2,.card-hd h3{font-size:calc(var(--t-body) * var(--scale));font-weight:600}
+.card-hd .more{font-size:calc(var(--t-unit) * var(--scale));color:var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
+/* auto-fit + em 基准：大字号时自动降列，绝不靠裁切数值来"塞下" */
+.tiles.c3{grid-template-columns:repeat(auto-fit,minmax(6.4em,1fr))}
+.tiles.c4{grid-template-columns:repeat(auto-fit,minmax(5em,1fr))}
+/* ★ 2026-12-05：磁贴原为 var(--surface)，与卡片完全同色、只靠 1px 边框区分，
+   整页发灰没有层次。改白底后成为"灰卡片里的白块"，层级立刻出来。 */
+.tile{background-color:var(--paper);background-image:var(--grain2);
+  background-size:128px 128px;image-rendering:pixelated;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);padding:var(--s3);min-width:0}
+.tile-k{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3)}
+.tile-v{font-size:calc(var(--t-num) * var(--scale));font-weight:300;line-height:1.15;margin-top:2px;
+  white-space:nowrap}
+.tile-v.hero{font-size:calc(var(--t-hero) * var(--scale))}
+/* ★ 2026-12-05：.tiles.c3 .tile-v 与 .tile-v.hero 同特异性且写在后面，会把 hero
+   压回 20px。补一条让 hero 在三列网格里也生效。 */
+.tiles.c3 .tile-v.hero{font-size:calc(var(--t-hero) * var(--scale))}
+/* 复合值（146/91、116–152）用较小字阶，保证完整显示 */
+.tile-v.sm{font-size:calc(var(--t-h3) * var(--scale));font-weight:400}
+.tiles.c3 .tile-v{font-size:calc(var(--t-h2) * var(--scale))}
+.tiles.c3 .tile-v.sm{font-size:calc(var(--t-h3) * var(--scale))}
+.tiles.c3 .tile-v .unit{display:block;margin-top:1px}
+.tile-v .unit{font-size:calc(var(--t-label) * var(--scale))}
+.tile-f{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3);margin-top:2px}
+.tile-v.ok{color:var(--ok)}.tile-v.warn{color:var(--warn)}.tile-v.bad{color:var(--bad)}
+
+/* ── 5. RangeBar 区间条 ── */
+.range-row{padding:var(--s3) 0;border-bottom:1px solid var(--rule-2)}
+.range-row:last-child{border-bottom:0}
+.range-row .r1{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2)}
+.range-row .nm{font-size:calc(var(--t-sub) * var(--scale));font-weight:600;display:flex;align-items:center;gap:6px}
+.range-row .flag{width:7px;height:7px;flex:none;border-radius:2px;background:var(--ink-3)}
+.range-row .flag.ok{background:var(--ok)}.range-row .flag.warn{background:var(--warn)}.range-row .flag.bad{background:var(--bad)}
+.range-v{font-size:calc(var(--t-h3) * var(--scale));font-weight:400;white-space:nowrap}
+.range-v.ok{color:var(--ok)}.range-v.warn{color:var(--warn)}.range-v.bad{color:var(--bad)}
+.rangebar{position:relative;height:26px;margin:var(--s2) 0 2px}
+.rangebar .track{position:absolute;left:0;right:0;top:12px;height:5px;border-radius:var(--r-pill);background:var(--surface-2)}
+.rangebar .band{position:absolute;top:9px;height:11px;border-radius:3px;background:var(--ok-soft);
+  border-left:1.5px solid var(--ok);border-right:1.5px solid var(--ok)}
+.rangebar .band.open-l{border-left:0}.rangebar .band.open-r{border-right:0}
+.rangebar .cur{position:absolute;top:5px;width:3px;height:19px;border-radius:var(--r-pill);background:var(--ink);transform:translateX(-1.5px)}
+.rangebar .prev{position:absolute;top:9px;width:2px;height:11px;background:var(--ink-3);transform:translateX(-1px)}
+.rangebar .tick{position:absolute;top:22px;font-size:10px;color:var(--ink-3);transform:translateX(-50%);font-family:var(--mono);white-space:nowrap}
+.range-row .r2{display:flex;justify-content:space-between;gap:var(--s2);font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-2);margin-top:var(--s2)}
+.delta{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.delta.up{color:var(--bad)}.delta.dn{color:var(--ok)}.delta.flat{color:var(--ink-3)}
+
+/* ── 6. Sparkline / LineChart ── */
+/* ★ 2026-12-05：max-width 与 chart.js 的 CHART_MAX_W 对齐。
+   宽屏下容器 1150px 时，SVG 的 viewBox 是 780 —— 渲染宽度必须也是 780，
+   否则 width:100% 会把图拉伸放大、字号跟着变形（违背"字号不随 viewBox 缩放"）。 */
+.chart{display:block;width:100%;max-width:780px;height:auto;overflow:visible}
+.chart .grid-line{stroke:var(--rule-2)}
+.chart .axis-text{fill:var(--ink-3);font-size:10px;font-family:var(--mono)}
+.chart .band{fill:var(--ok-soft)}
+.chart .series{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .dot{fill:var(--paper);stroke:var(--accent);stroke-width:2}
+
+/* 装饰层不参与命中测试：网格线/参考线不得挡住数据点的点击。
+   SVG 根自身接收事件，供「就近取点」兜底（密集数据下手指点哪都能读数）。 */
+.chart .grid-line,.chart .axis-line,.chart .axis-text,.chart .band,
+.chart .ref-line,.chart .hd-line,.chart .cursor,.chart .series,
+.chart .bar-track,.chart .bar-fill,.chart .pb{pointer-events:none}
+.bpchart{pointer-events:all}
+
+/* 血压双线：高压=墨色，低压=强调蓝；语义色留给目标带与参考线 */
+.bpchart .s-sys{stroke:var(--ink);stroke-width:2}
+.bpchart .s-dia{stroke:var(--accent);stroke-width:2}
+/* ★ 2026-12-05：心率线。与低压线段位重叠是常态（心率 60–90 / 低压 60–100），
+   所以靠「虚线 + 琥珀色」双重区分，不单靠颜色。 */
+.bpchart .s-hr{stroke:var(--warn);stroke-width:1.6;stroke-dasharray:4 3;opacity:.9}
+.bpchart .d-sys{stroke:var(--ink)}
+.bpchart .d-dia{stroke:var(--accent)}
+.bpchart .d-hr{stroke:var(--warn)}
+.bpchart .series.thin{stroke-width:1.4;opacity:.8}
+.bpchart .dot.solid{fill:currentColor}
+.bpchart .d-sys.solid{fill:var(--ink);stroke:var(--ink)}
+.bpchart .d-dia.solid{fill:var(--accent);stroke:var(--accent)}
+.bpchart .d-hr.solid{fill:var(--warn);stroke:var(--warn)}
+.bpchart .cmp{stroke-width:1.6;stroke-dasharray:4 3;opacity:.75}
+.bpchart .c-sys{stroke:var(--ink)}
+.bpchart .c-dia{stroke:var(--accent)}
+.bpchart .axis-line{stroke:var(--rule)}
+.bpchart .ref-line{stroke:var(--ok);stroke-width:1.1;stroke-dasharray:5 4;opacity:.8}
+.bpchart .ref-txt{fill:var(--ok)}
+.bpchart .hd-line{stroke:var(--ink-3);stroke-width:1;stroke-dasharray:2 4;opacity:.55}
+.bpchart .cursor{stroke:var(--ink-2);stroke-width:1;opacity:.6}
+.bpchart .pt{cursor:pointer;pointer-events:all}
+.bpchart .pt .hit{fill:transparent;stroke:none;pointer-events:all}
+.bpchart .pt:hover .dot,.bpchart .pt.on .dot{r:4.5}
+.bpchart .pt:focus-visible{outline:none}
+.bpchart .pt:focus-visible .hit{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.bpchart .pt.on .hit{fill:var(--accent-soft);opacity:.6}
+
+/* 图例与读数 */
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);
+  font-size:calc(var(--t-label) * var(--scale));color:var(--ink-2)}
+.legend i{display:inline-block;width:14px;height:0;border-top-width:2px;border-top-style:solid;
+  margin-right:5px;vertical-align:middle}
+.legend .l-sys i{border-color:var(--ink)}
+.legend .l-dia i{border-color:var(--accent)}
+.legend .l-hr i{border-top-style:dashed;border-color:var(--warn)}
+/* ★ 2026-12-05：目标带已从图上移除（原来画在 90–140 之间，与"高压<140 且 低压<90"
+   的达标口径矛盾，135/95 会落在带里看着像达标）。改为只标两条参考虚线。 */
+.legend .l-ref i{border-top-style:dashed;border-color:var(--ok)}
+.legend .l-hd i{border-top-style:dashed;border-color:var(--ink-3)}
+.legend .l-cmp i{border-top-style:dashed;border-color:var(--ink-2)}
+.readout{display:flex;align-items:baseline;gap:var(--s2);flex-wrap:wrap;min-height:28px;
+  font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2)}
+.readout b{font-family:var(--mono);font-size:calc(var(--t-h3) * var(--scale));font-weight:500;color:var(--ink)}
+.readout .rd-date{font-family:var(--mono);color:var(--ink-3)}
+.readout .rd-hr{font-family:var(--mono);color:var(--warn);font-size:calc(var(--t-sub) * var(--scale))}
+
+/* 达标率条 / 成对柱 */
+.bars .bar-track{fill:var(--surface-2)}
+.bars .bar-fill{fill:var(--accent)}
+.bars .bar-lab{font-size:10.5px}
+.bars .bar-val{fill:var(--ink-2);font-weight:600}
+.pairs .pb-pre{fill:var(--ink-3)}
+.pairs .pb-post{fill:var(--accent)}
+.pairs .delta-txt{fill:var(--ink-2);font-weight:600}
+.chart-empty{padding:var(--s6) var(--s3);text-align:center;color:var(--ink-3);
+  font-size:calc(var(--t-sub) * var(--scale))}
+/* 趋势卡现在把「区间档」和「聚合档」并排放进同一个 chart-tools：
+   宽屏一行排得下，窄屏自动换行（区间档 253px + 聚合档 ~165px > 296px 卡片宽）。
+   换行是容器宽度决定的，点档位不会改变行数，所以页面不会跳动。
+   gap 从 s2 提到 s3：换行后两行的距离要跟原来的 mt3 视觉一致。 */
+.chart-tools{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
+/* 趋势卡把「区间档」和「聚合档」并排放进同一个 chart-tools：
+   宽屏一行排得下，窄屏自动换行（5 档 328px + 3 档 187px > 386px 卡片内容宽）。
+   换行是容器宽度决定的，点档位不会改变行数，所以页面不会跳动。
+   gap 从 s2 提到 s3：换行后两行距离要跟原来的 mt3 视觉一致。
+   ★ 试过让第二组靠右（margin-left:auto），视觉上变成两个漂浮控件，不如左对齐规整，已回退。 */
+
+/* 透析多线图系列色：容量/血压用墨与蓝区分，语义色只给参考线与判定点 */
+.mlchart .ml-pre{stroke:var(--ink);stroke-width:2}
+.mlchart .ml-post{stroke:var(--accent);stroke-width:2}
+.mlchart .ml-dry{stroke:var(--ink-3);stroke-width:1.6}
+.mlchart .ml-uf{stroke:var(--accent);stroke-width:2}
+.mlchart .ml-min{stroke:var(--warn);stroke-width:1.8}
+.mlchart .ml-ktv{stroke:var(--accent);stroke-width:2}
+.mlchart .ml-urr{stroke:var(--ink);stroke-width:2}
+.mlchart .ml-creadrop{stroke:var(--accent);stroke-width:1.8}
+.mlchart .ml-dash{stroke-dasharray:5 4}
+.mlchart .ml-d-pre{stroke:var(--ink)}
+.mlchart .ml-d-post{stroke:var(--accent)}
+.mlchart .ml-d-dry{stroke:var(--ink-3)}
+.mlchart .ml-d-uf{stroke:var(--accent)}
+.mlchart .ml-d-min{stroke:var(--warn)}
+.mlchart .ml-d-ktv{stroke:var(--accent)}
+.mlchart .ml-d-urr{stroke:var(--ink)}
+.mlchart .ml-d-creadrop{stroke:var(--accent)}
+.mlchart{pointer-events:all}
+.mlchart .ref-line{stroke:var(--ink-3);stroke-width:1.1;stroke-dasharray:5 4;opacity:.8}
+.mlchart .ref-line.warn{stroke:var(--warn)}
+.mlchart .ref-line.ok{stroke:var(--ok)}
+.mlchart .ref-txt{fill:var(--ink-3)}
+.mlchart .ref-txt.warn{fill:var(--warn)}
+.mlchart .ref-txt.ok{fill:var(--ok)}
+.mlchart .pt{cursor:pointer;pointer-events:all}
+.mlchart .pt .hit{fill:transparent;stroke:none;pointer-events:all}
+.mlchart .pt:hover .dot,.mlchart .pt.on .dot{r:4.2}
+.mlchart .pt:focus-visible{outline:none}
+.mlchart .pt:focus-visible .hit{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.mlchart .pt.on .hit{fill:var(--accent-soft);opacity:.6}
+.legend .ml-l-pre i{border-color:var(--ink)}
+.legend .ml-l-post i{border-color:var(--accent)}
+.legend .ml-l-dry i{border-color:var(--ink-3);border-top-style:dashed}
+.legend .ml-l-uf i{border-color:var(--accent)}
+.legend .ml-l-min i{border-color:var(--warn)}
+.legend .ml-l-ktv i{border-color:var(--accent)}
+.legend .ml-l-urr i{border-color:var(--ink)}
+.legend .ml-l-creadrop i{border-color:var(--accent);border-top-style:dashed}
+.legend .ml-l-postbp-ref i{border-color:var(--warn);border-top-style:dashed}
+.readout .rd-k{color:var(--ink-3);font-size:calc(var(--t-unit) * var(--scale))}
+
+/* 透中三点行 */
+.chip.sm{min-height:30px;padding:4px 10px;font-size:calc(var(--t-label) * var(--scale))}
+
+.doserow{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s2);
+  padding:var(--s2) var(--s3);border:1px solid var(--rule);border-radius:var(--r-ctrl);background:var(--surface)}
+.doserow .dn{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);min-width:64px;flex:none}
+.doserow .dnum{flex:1;min-width:0;min-height:40px;padding:6px 10px;font-family:var(--mono);font-size:15px}
+.doserow .dunit{flex:none;width:70px;min-height:40px;padding:6px}
+.doserow .drm{border:0;background:none;color:var(--ink-3);font-size:15px;padding:8px;cursor:pointer;flex:none}
+.doserow .drm:hover{color:var(--bad)}
+
+/* ── P3 验血 ── */
+.lab-top{display:flex;align-items:center;gap:var(--s2);width:100%;text-align:left;
+  padding:var(--s3);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  background:var(--paper);cursor:pointer;min-height:52px}
+.lab-top:hover{border-color:var(--accent-line);background:var(--surface)}
+.lt-name{flex:1;min-width:0;font-size:calc(var(--t-sub) * var(--scale));font-weight:600}
+.lt-c{font-style:normal;font-size:10px;color:var(--ink-3);margin-left:4px}
+.lt-v{font-family:var(--mono);font-size:calc(var(--t-h3) * var(--scale));font-weight:500;white-space:nowrap}
+.lt-v.ok{color:var(--ok)}.lt-v.warn{color:var(--warn)}.lt-v.bad{color:var(--bad)}
+.lt-t{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);white-space:nowrap}
+.lab-item{border-bottom:1px solid var(--rule-2);padding-bottom:var(--s2)}
+.lab-item:last-child{border-bottom:0}
+.lab-acts{display:flex;gap:var(--s1);justify-content:flex-end;margin-top:-4px}
+.lab-notarget{display:flex;align-items:baseline;gap:var(--s2);padding:var(--s3) 0;flex-wrap:wrap}
+.ln-name{flex:1;min-width:0;font-size:calc(var(--t-sub) * var(--scale));font-weight:600}
+.ln-v{font-family:var(--mono);font-size:calc(var(--t-h3) * var(--scale));white-space:nowrap}
+.ln-t{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3)}
+.lb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);max-height:44vh;overflow-y:auto}
+.lb-f{display:flex;flex-direction:column;gap:2px}
+.lb-f label{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-2);display:flex;justify-content:space-between;gap:4px}
+.lb-u{color:var(--ink-3);font-size:10px;white-space:nowrap}
+.lb-f input{min-height:40px;padding:6px 8px;font-family:var(--mono);font-size:15px}
+.fav-x{border:0;background:none;color:inherit;font-size:12px;padding:2px 4px;margin-left:4px;cursor:pointer}
+.fav-x:hover{color:var(--bad)}
+.med-start{font-family:var(--mono);font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);white-space:nowrap;margin-right:4px}
+.mc-row{border-bottom:1px solid var(--rule-2)}
+.mc-row:last-child{border-bottom:0}
+.mc-acts{display:flex;gap:var(--s1);justify-content:flex-end;padding-bottom:var(--s2)}
+
+/* ── P4 时间轴 ── */
+.tl{display:flex;flex-direction:column}
+.tl-row{display:flex;align-items:flex-start;gap:var(--s2);padding:var(--s2) 0;
+  border-bottom:1px solid var(--rule-2);min-height:48px}
+.tl-row:last-child{border-bottom:0}
+.tl-date{font-family:var(--mono);font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);width:46px;flex:none;padding-top:2px}
+.tl-dot{width:8px;height:8px;border-radius:2px;background:var(--ink-3);flex:none;margin-top:6px}
+.tl-dot.ok{background:var(--ok)}.tl-dot.warn{background:var(--warn)}.tl-dot.bad{background:var(--bad)}
+.tl-main{flex:1;min-width:0}
+.tl-t{font-size:calc(var(--t-sub) * var(--scale));font-weight:600}
+.tl-proj{font-style:normal;font-size:10px;color:var(--ink-3);margin-left:4px}
+.tl-s{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3)}
+/* 时间轴分段标题（今天 / 昨天 / 最近 7 天 / 更早）
+   ★ 2026-12-05：原来一屏平铺所有记录，看不出「多久前」也没有段落感 */
+.tl-grp{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);
+  padding:var(--s2) 0 4px;margin-top:var(--s3);
+  font-size:calc(var(--t-label) * var(--scale));font-weight:600;color:var(--ink-3);
+  border-bottom:1px solid var(--rule-2)}
+.tl > .tl-grp:first-child{margin-top:0}
+.tl-grp-btn{border:0;background:none;padding:0;font:inherit;color:var(--ink-3);cursor:pointer;
+  min-height:44px;text-align:left}
+.tl-grp-btn:hover{color:var(--ink)}
+
+/* ── P5 提醒铃 / 跳过链接 ── */
+.bell{position:relative;font-family:var(--mono);font-weight:600}
+.bell-dot{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;background:var(--warn)}
+.bell-dot.bad{background:var(--bad)}
+.skip-link{position:absolute;left:-9999px;top:0;z-index:200;background:var(--accent);color:var(--on-accent);
+  padding:8px 14px;border-radius:0 0 var(--r-ctrl) 0;font-size:14px}
+.skip-link:focus{left:0}
+
+/* 首屏紧凑录入：键盘/格子/间距压缩，保证 844px 首屏放下输入+保存 */
+.numpad.compact{gap:var(--s1)}
+.numpad.compact button{min-height:44px;font-size:19px}
+.slots .slot{min-height:64px;padding:var(--s1) 6px}
+.slots .slot .v{font-size:calc(var(--t-h2) * var(--scale));min-height:26px}
+/* 键盘下那一行（血压 #padPreview / 透析 #qHint）—— 两页文字要落在同一条基线上。
+   ★ 12-06：原来 .padline 是 block 从顶排、.padln 是 flex 垂直居中且只有 32px，
+     两页第一行文字差了 6–8px。这里统一：都 36px 高，padline 用 padding-top 把
+     首行压到 8px（= (36 − 约20px 行高) / 2），与 padln 的居中位置对齐。
+     padline 不用 flex —— 它的文案可能长到要自然换行，flex 会把整段当一个不可断行的 item。 */
+.padline{min-height:36px;padding-top:5px;font-size:calc(var(--t-sub) * var(--scale))}
+/* 矮屏（≤700px 高）再压一档：键盘 40px、格 56px，保证 SE 类首屏放得下保存 */
+@media (max-height:700px){
+  .numpad.compact button{min-height:40px;font-size:17px}
+  .slots .slot{min-height:56px}
+  .slots .slot .v{font-size:calc(var(--t-h3) * var(--scale));min-height:22px}
+  .card{padding:var(--s3)}
+  #saveBp{min-height:46px}
+}
+/* ★ 2026-12-05：「记一笔」标题行右侧的「最近读数」。
+   替换掉原来的装饰性时钟 + ⟳ 按钮（保存用的是真实当前时间，时钟只是预览）。
+   零额外高度，但打开首页就能一眼看到结论。 */
+.lastbp{display:inline-flex;align-items:center;gap:6px;font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);white-space:nowrap}
+.lastbp b{font-family:var(--mono);font-weight:600;color:var(--ink)}
+#todayBrief b{font-family:var(--mono)}
+#medChips .chip{min-height:32px;padding:4px 10px;font-size:calc(var(--t-label) * var(--scale))}
+#medDoseArea .hint{font-size:calc(var(--t-label) * var(--scale));margin-top:2px}
+
+/* ── P2-b 五段表单：派生读数 ── */
+.derive{display:flex;flex-direction:column;gap:var(--s2)}
+.dv-row{display:flex;align-items:baseline;gap:var(--s2);flex-wrap:wrap;
+  padding:var(--s2) 0;border-bottom:1px solid var(--rule-2);min-height:32px}
+.dv-row:last-child{border-bottom:0}
+.dv-rk{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);flex:none;min-width:88px}
+.dv-rv{font-family:var(--mono);font-size:calc(var(--t-h3) * var(--scale));font-weight:500;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.dv-rn{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);flex:1;min-width:0}
+/* 超滤率：本板块最重要的一屏，单独放大 */
+.dv-hero{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  padding:var(--s3);margin-bottom:var(--s2)}
+.dv-k{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3)}
+.dv-v{font-family:var(--mono);font-size:calc(var(--t-num) * var(--scale));font-weight:300;
+  line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dv-v.ok{color:var(--ok)}.dv-v.warn{color:var(--warn)}.dv-v.bad{color:var(--bad)}
+.dv-note{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-2);margin-top:var(--s1);line-height:1.6}
+.fmsg{background:var(--bad-soft);border:1px solid var(--bad);border-radius:var(--r-ctrl);
+  padding:var(--s3);color:var(--bad);font-size:calc(var(--t-sub) * var(--scale));line-height:1.6}
+/* 带小数点的键盘：末行两格
+   ★ 2026-12-05：透析页键盘改用 .compact（与血压页同尺寸 44px/19px），
+     小数点原来固定 24px 会显得比数字还大，跟着降到 20px。 */
+.numpad.dec{grid-template-columns:repeat(3,1fr)}
+.numpad.dec .dot{font-family:var(--mono);font-size:20px}
+.numpad.dec .next{grid-column:span 2;font-size:calc(var(--t-sub) * var(--scale))}
+
+/* ── P2 排班格子（循环点击：上午→下午→取消） ── */
+.sched-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s1)}
+.sched-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-height:52px;padding:4px 2px;border:1.5px solid var(--rule);background:var(--paper);
+  border-radius:var(--r-ctrl);cursor:pointer;color:var(--ink-3);transition:background .12s,border-color .12s}
+.sched-cell:hover{border-color:var(--accent-line)}
+.sched-cell.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.sched-cell .sd-dow{font-size:calc(var(--t-sub) * var(--scale));font-weight:600;line-height:1.2}
+.sched-cell .sd-shift{font-size:10px;line-height:1.2;min-height:12px;white-space:nowrap}
+
+/* ── P2 日历 ── */
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s1)}
+.cal-dow{text-align:center;font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3);padding-bottom:2px}
+.cal-cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:44px;padding:2px;border:1px solid transparent;background:none;border-radius:var(--r-ctrl);
+  cursor:pointer;color:var(--ink-2)}
+.cal-cell.blank{cursor:default;pointer-events:none}
+.cal-cell:hover{background:var(--surface)}
+.cal-cell .cal-d{font-family:var(--mono);font-size:calc(var(--t-sub) * var(--scale));line-height:1.25}
+/* ★ 2026-12-05：状态标记 11px → 13px。原来四态（已记录/待补录/漏透/提前下机）
+   只靠 6px 的圆点圆环承载，色弱分不出，而日历是透析患者最常看的页之一。 */
+.cal-cell .cal-m{font-size:13px;line-height:1;min-height:13px}
+.cal-cell.today{border-color:var(--accent);background:var(--accent-soft)}
+.cal-cell.today .cal-d{font-weight:700;color:var(--accent)}
+/* 语义色只落在状态标记上，日期数字保持中性 */
+.cal-cell.st-done .cal-m{color:var(--ok)}
+.cal-cell.st-pending .cal-m{color:var(--warn)}
+.cal-cell.st-missed .cal-m{color:var(--bad)}
+.cal-cell.st-partial .cal-m{color:var(--warn)}
+.cal-cell.st-running .cal-m{color:var(--accent)}
+.cal-cell.st-running{background:var(--accent-soft)}
+.cal-cell.st-upcoming .cal-m{color:var(--ink-3)}
+/* ★ 2026-12-05：done 也给浅绿底 —— 原来只有 pending/missed 有底色，
+   「已完成」和「没安排」在格子里长得一样。 */
+.cal-cell.st-done{background:var(--ok-soft)}
+.cal-cell.st-pending{background:var(--warn-soft)}
+.cal-cell.st-missed{background:var(--bad-soft)}
+.cal-flag{position:absolute;top:1px;right:2px;font-size:8px;line-height:1;color:var(--bad)}
+/* 图例里的 ▲ 是普通行内符号，不能继承格子的绝对定位（否则会飞到页面角落） */
+.cal-legend .cal-flag{position:static;font-size:11px;margin-right:3px}
+.cal-legend{gap:var(--s2) var(--s3)}
+.cal-legend .mk{font-family:var(--mono);margin-right:3px}
+.cal-legend .mk.st-done{color:var(--ok)}
+.cal-legend .mk.st-pending{color:var(--warn)}
+.cal-legend .mk.st-missed{color:var(--bad)}
+.cal-legend .mk.st-partial{color:var(--warn)}
+.cal-legend .mk.st-running{color:var(--accent)}
+.cal-legend .mk.st-upcoming{color:var(--ink-3)}
+
+/* 分级分布条 */
+.dist-row{display:flex;align-items:center;gap:var(--s2);min-height:32px}
+.dist-name{flex:none;width:96px}
+.dist-bar{flex:1;min-width:40px;height:10px;border-radius:var(--r-pill);background:var(--surface-2);overflow:hidden}
+.dist-bar>i{display:block;height:100%;border-radius:var(--r-pill);background:var(--ink-3)}
+.dist-bar>i.ok{background:var(--ok)}
+.dist-bar>i.warn{background:var(--warn)}
+.dist-bar>i.bad{background:var(--bad)}
+.dist-val{flex:none;font-family:var(--mono);font-size:calc(var(--t-unit) * var(--scale));
+  color:var(--ink-2);white-space:nowrap;min-width:74px;text-align:right}
+@media (max-width:380px){
+  .dist-name{width:80px}
+  .dist-val{min-width:64px}
+}
+
+/* ── 7. FormField ── */
+.field{display:flex;flex-direction:column;gap:var(--s1)}
+.field>label{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);font-weight:500}
+.field .ctrl{display:flex;align-items:center;gap:var(--s2)}
+input,select,textarea{font-family:inherit;font-size:16px;color:var(--ink);background:var(--paper);
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);padding:10px 12px;min-height:44px;width:100%;max-width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input:disabled,select:disabled,textarea:disabled{background:var(--surface-2);color:var(--ink-3);cursor:not-allowed}
+input.err,select.err{border-color:var(--bad);background:var(--bad-soft)}
+.field .suffix{color:var(--ink-3);font-size:calc(var(--t-unit) * var(--scale));flex:none}
+.field .err-msg{color:var(--bad);font-size:calc(var(--t-unit) * var(--scale))}
+.field .hint{color:var(--ink-3);font-size:calc(var(--t-label) * var(--scale))}
+textarea{resize:vertical;min-height:80px;line-height:1.6}
+
+/* 按钮 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;
+  border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:var(--r-ctrl);
+  font-size:calc(var(--t-sub) * var(--scale));font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--surface);border-color:var(--accent-line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.primary:hover{background:var(--accent-h);border-color:var(--accent-h)}
+.btn.big{min-height:52px;font-size:calc(var(--t-body) * var(--scale));width:100%}
+.btn.ghost{border-color:transparent;background:none;color:var(--ink-2)}
+.btn.ghost:hover{background:var(--surface)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:calc(var(--t-unit) * var(--scale))}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.danger:hover{background:var(--bad-soft)}
+/* 卡片标题行的「删除」：只留红字，不带框 —— 它就在「修改」旁边，两条边框会太吵 */
+.btn.ghost.danger{border-color:transparent;color:var(--bad)}
+.btn.ghost.danger:hover{background:var(--bad-soft);border-color:transparent}
+
+/* ── 8. NumPad ── */
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.numpad button{min-height:52px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);
+  border-radius:var(--r-ctrl);font-family:var(--mono);font-size:22px;font-weight:500;cursor:pointer;
+  transition:transform .06s,background .12s}
+.numpad button:hover{background:var(--surface)}
+.numpad button:active{transform:scale(.96);background:var(--accent-soft)}
+.numpad button.fn{font-family:var(--sans);font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2)}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.slot{background:var(--surface);border:1.5px solid var(--rule);border-radius:var(--r-ctrl);
+  padding:var(--s2) 6px;text-align:center;cursor:pointer;min-height:72px}
+.slot[aria-selected="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.slot .k{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3)}
+.slot .v{font-family:var(--mono);font-size:calc(var(--t-num) * var(--scale));font-weight:400;line-height:1.2;min-height:34px}
+/* ★ 2026-12-05：占位符原来是 --ink-3 + 字重 300，几乎看不见，像"已禁用" */
+.slot .v.ph{color:var(--ink-2);font-weight:400}
+.slot .u{font-size:10px;color:var(--ink-3)}
+/* 透析快录只有两格（涨水量 / 脱水量），并排各占一半，和血压页三格同一套皮 */
+.slots.c2{grid-template-columns:repeat(2,1fr)}
+.slots.c1{grid-template-columns:1fr}   /* 费用：单格金额，占满一行 */
+/* 费用：两格金额（原价 / 自费）下面那行说明。字号行高沿用 .field .hint，
+   但 .slots 不在 .field 里，所以单列一条 —— 裸 .hint 会拿到正文 15px，压不住页面。 */
+.slothint{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3);margin-top:4px}
+/* 不可点的那一格（还没到这一步）：压暗但数字照样看得见 —— 涨水量在上机后就是
+   只读的历史值，压太狠会让人以为没记上 */
+.slot[aria-disabled="true"]{cursor:default;background:var(--surface-2);border-color:var(--rule-2)}
+.slot[aria-disabled="true"] .v{color:var(--ink)}
+.slot[aria-disabled="true"] .k,.slot[aria-disabled="true"] .u{color:var(--ink-3)}
+
+/* ── 9. Sheet ── */
+.scrim{position:fixed;inset:0;background:rgba(15,18,22,.42);z-index:90;opacity:0;transition:opacity .2s;pointer-events:none}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:95;max-width:var(--shell-phone);margin:0 auto;
+  background:var(--paper);border-radius:var(--r-card) var(--r-card) 0 0;box-shadow:var(--shadow-float);
+  padding:var(--s3) var(--pad-x) calc(var(--s4) + env(safe-area-inset-bottom));
+  transform:translateY(102%);transition:transform .24s cubic-bezier(.22,1,.36,1);
+  max-height:86vh;overflow-y:auto;pointer-events:none}
+.sheet.on{transform:translateY(0);pointer-events:auto}
+.sheet .grip{width:36px;height:4px;border-radius:var(--r-pill);background:var(--rule);margin:0 auto var(--s3)}
+.sheet-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s3)}
+
+/* ── 9b. AI 对话入口：底部导航中间一格（2 + 1 + 2）──
+   ★ 2026-12-07 改成「不凸起」。原来是直径 52、圆心骑在 tabbar 顶线上，
+     高出导航 26px：压住正文最后一行（靠 --ask-lift 硬补 12px 顶掉），
+     而且四条 97px 的 tab 被这个圆从中间切开，拇指落在第 2、3 项边缘时容易误触。
+     现在它是 .items 的第 3 格，直径 46，整颗落在 60px 导航条内部，
+     左右两侧各让出 46px（见 components.css 的 .tabbar .items）。
+   ★ 必须写成 .tabbar .ai-fab：.tabbar button 有 min-height:48px 和
+     flex-direction:column，权重 (0,1,1) 会把它撑成 46×48 的椭圆。 */
+.tabbar .ai-fab{justify-self:center;align-self:center;
+  width:46px;height:46px;min-height:0;flex:none;
+  border:0;border-radius:50%;padding:0;
+  background:var(--accent);color:var(--on-accent);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 8px rgba(52,93,227,.26);transition:transform .15s,background .15s}
+.tabbar .ai-fab:hover{background:var(--accent-h)}
+.tabbar .ai-fab:active{transform:scale(.94)}
+.tabbar .ai-fab svg{width:22px;height:22px;stroke-width:1.9}
+.tabbar .ai-fab[aria-expanded="true"]{background:var(--accent-h)}
+
+/* ── 9c. AI 对话抽屉（全屏版 sheet）──
+   ★ 不用 86vh：软键盘占掉约 300px，小抽屉会把回答切掉一半。
+   移动端拉满整屏，≥600px 收成 86vh 的居中面板。 */
+.sheet--full{height:100vh;height:100dvh;max-height:100dvh;border-radius:0;overflow:hidden;
+  display:flex;flex-direction:column}
+.ask{padding-top:calc(var(--s3) + env(safe-area-inset-top))}
+.ask .grip{flex:none}
+.ask-hd{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2)}
+.ask-title{display:flex;align-items:baseline;gap:8px;font-size:calc(var(--t-body) * var(--scale));font-weight:600}
+.ask-who{font-size:calc(var(--t-label) * var(--scale));font-weight:400;color:var(--ink-3)}
+.ask-ctxbar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  background:var(--surface);border-radius:var(--r-ctrl);padding:8px 10px;
+  font-size:calc(var(--t-label) * var(--scale));color:var(--ink-2);line-height:1.5}
+.ask-ctxbar strong{font-weight:600;color:var(--ink)}
+.ask-ctxbar .lnk{border:0;background:none;padding:0 2px;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+/* 记忆开关独占一行（flex 100%），与「会带上 7 天数据」那行分开：
+   这两件事互不隶属，混在一行会被读成「数据带了，记忆自然也带了」——
+   2026-12-07 用户就是这么误会、关了记忆还以为带着。 */
+.ask-ctxbar .ctx-mem{flex:1 0 100%;display:flex;align-items:center;gap:8px;
+  margin-top:2px;padding-top:6px;border-top:1px solid var(--rule)}
+.ask-ctxbar .ctx-mem strong{font-weight:600;color:var(--ink)}
+.ask-ctxbar .ctx-mem.off{color:var(--warn)}
+.ask-ctxbar .ctx-mem.off .lnk{color:var(--warn)}
+.ask-log{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  display:flex;flex-direction:column;gap:10px;padding:var(--s2) 0}
+.msg{max-width:88%;border-radius:14px;padding:9px 12px;
+  font-size:calc(var(--t-sub) * var(--scale));line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.msg.u{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:5px}
+.msg.a{align-self:flex-start;background:var(--surface);color:var(--ink);border-bottom-left-radius:5px}
+.msg.err{align-self:flex-start;background:var(--warn-soft);color:var(--warn);border-bottom-left-radius:5px}
+.msg .think{display:block;margin-bottom:5px;padding-bottom:5px;border-bottom:1px dashed var(--rule);
+  font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3);white-space:pre-wrap}
+.msg .dots{color:var(--ink-3)}
+/* ── AI 就地确认卡（ask.js 的 fillCardHTML） ──
+   ★ 为什么比气泡宽（94% vs 88%）：卡片要放「数值 + 三个按钮」，
+     塞在 88% 的气泡宽度里按钮会换行；它是一条待办，不是一段话。 */
+.fcbox{display:flex;flex-direction:column;gap:var(--s2);max-width:96%;align-self:flex-start;
+  width:100%;white-space:normal}
+.fc{background:var(--paper);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  padding:11px 12px;font-size:calc(var(--t-sub) * var(--scale));color:var(--ink);
+  box-shadow:0 1px 2px rgba(16,24,40,.04);white-space:normal}
+.fchd{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:5px;
+  font-size:calc(var(--t-label) * var(--scale));color:var(--ink-2)}
+.fchd b{color:var(--ink);font-weight:600;font-size:calc(var(--t-sub) * var(--scale))}
+.fctip{color:var(--warn)}
+.fcl{font-size:calc(var(--t-body) * var(--scale));line-height:1.5;margin-bottom:11px;
+  color:var(--ink);font-variant-numeric:tabular-nums;word-break:break-word}
+.fcbtns{display:flex;align-items:center;gap:8px}
+/* .lnk 的完整样式只在 .ask-ctxbar 里定义过；这里是另一处上下文，
+   不补这几条会掉回浏览器默认的灰色方块按钮（看着像禁用） */
+.fcbtns .lnk{margin-left:auto;border:0;background:none;padding:0 2px;font:inherit;
+  color:var(--ink-3);font-size:calc(var(--t-label) * var(--scale));cursor:pointer}
+.fcbtns .lnk:hover{color:var(--ink-2)}
+.fc.done{display:flex;align-items:center;gap:8px;background:var(--ok-soft);
+  border-color:var(--ok-soft);color:var(--ok);font-size:calc(var(--t-label) * var(--scale))}
+.fc.done .fcok{font-weight:600;flex:none}
+.fc.done .fcl{margin:0;color:var(--ok);font-size:calc(var(--t-label) * var(--scale))}
+.fcwarn{margin:-4px 0 9px;padding:6px 8px;border-radius:var(--r-ctrl);
+  background:var(--warn-soft);color:var(--warn);
+  font-size:calc(var(--t-label) * var(--scale));line-height:1.5}
+.ask-quick{flex:none;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:var(--s1) 0 var(--s2)}
+.ask-quick::-webkit-scrollbar{display:none}
+.ask-quick .chip{white-space:nowrap}
+.ask-ctxbar .ctx-pre{flex-basis:100%;max-height:170px;overflow-y:auto;margin-top:6px;
+  padding:8px 10px;border-radius:var(--r-ctrl);background:var(--paper);
+  border:1px solid var(--rule);color:var(--ink-2);white-space:pre-wrap;word-break:break-word;
+  font-family:inherit;font-size:calc(var(--t-label) * var(--scale));line-height:1.7}
+.ask-form{flex:none;display:flex;gap:8px;align-items:flex-end;
+  padding-bottom:calc(var(--s2) + env(safe-area-inset-bottom) + var(--kb,0px))}
+.ask-form textarea{flex:1;min-height:44px;max-height:120px;resize:none;overflow-y:auto;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);padding:11px 12px;
+  background:var(--paper);color:var(--ink);font-family:inherit;
+  font-size:calc(var(--t-sub) * var(--scale));line-height:1.5}
+.ask-form textarea:focus{outline:none;box-shadow:var(--focus);border-color:var(--accent-line)}
+.ask-form .btn{flex:none;min-height:44px}
+.ask-form .btn[disabled]{opacity:.5;cursor:default}
+@media (min-width:600px){
+  .sheet--full{height:86vh;max-height:86vh;border-radius:var(--r-card)}
+}
+
+/* ── 10. Chip ── */
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips.scroll::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 14px;
+  border:1px solid var(--rule);background:var(--paper);color:var(--ink-2);border-radius:var(--r-pill);
+  font-size:calc(var(--t-sub) * var(--scale));font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
+.chip:hover{border-color:var(--accent-line);color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip .dot{width:7px;height:7px;border-radius:2px;flex:none}
+.chip .dot.ok{background:var(--ok)}.chip .dot.warn{background:var(--warn)}.chip .dot.bad{background:var(--bad)}
+.chip[aria-pressed="true"] .dot{outline:1px solid color-mix(in srgb,var(--on-accent) 70%,transparent)}
+.chip b{font-family:var(--mono);font-weight:600}
+
+/* ── 两页对齐（2026-12-05 用户要求） ──
+   血压「记一笔」与透析「透析记录」这两个录入面，切换时数字键盘必须停在同一个
+   绝对位置，下面的药名 / 主按钮也要呼应。做法不是逐块调间距，而是把三段**高度锁死**：
+     · 标题行 36px（透析右边是日期导航按钮，比血压的读数徽章高 10px）
+     · 键盘下面那一行 36px（血压 .padline / 透析 .padln，原来 24 / 36）
+     · 用药区 80px = 两行芯片（血压一行内容也占两行高，按钮才不会上下跳）
+   量出来两页这三段一致，键盘与按钮就齐了；以后改内容也不会把对齐撞坏。 */
+.card.hd-card .card-hd{min-height:36px}
+.padline,.padln{min-height:36px}
+.chips.hdmeds{height:84px;overflow-y:auto;align-content:flex-start;
+  flex-wrap:wrap;scrollbar-width:none}
+/* ≤380 宽：透析那六种药会排到第三行（内容宽只剩 300），框跟着长到三行 ——
+   ★ 两页共用同一个框高，所以这里变高也不影响对齐，只是页面上整体往下挪 40px。 */
+@media (max-width:380px){.chips.hdmeds{height:124px}}
+.chips.hdmeds::-webkit-scrollbar{display:none}
+/* 这一条六种药（低分子肝素 3500IU / 促红素 4000IU / 左卡尼汀 1g / 帕立骨化醇 5μg /
+   补铁剂 / 葡萄糖），默认内边距会让它排成三行、弹出 80px 的框。收紧到 9px 刚好两行。 */
+.chips.hdmeds .chip{padding:6px 9px;font-size:calc(var(--t-unit) * var(--scale))}
+/* 费用原因五个一组要挤在一行（2026-12-06 用户要求）。
+   实测：默认 .chip 内边距下 5 个共 358px；卡片内宽 390 屏 328px、360 屏 298px、320 屏 258px。
+   收紧到 padding 5px/6px、字号 t-unit(12px)、gap 5px 后五个约 272px
+   —— 360/390 能一行，320 小屏仍换行（小屏优先保证字清楚，不硬压字号到看不清）。
+   只作用于 .chips.exreason，不动全局 .chip。 */
+.chips.exreason{gap:5px}
+.chips.exreason .chip{min-height:32px;padding:5px 6px;font-size:calc(var(--t-unit) * var(--scale))}
+/* 药区下面那行小字：血压侧原来是 #medDoseArea .hint（11px），透析侧要一模一样 */
+.medhint{font-size:calc(var(--t-label) * var(--scale));margin-top:2px;color:var(--ink-3)}
+
+/* ── 11. ListRow ── */.list{display:flex;flex-direction:column}
+.lrow{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--rule-2);min-height:52px}
+.lrow:last-child{border-bottom:0}
+.lrow .t{font-family:var(--mono);font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);width:46px;flex:none}
+.lrow .main{flex:1;min-width:0}
+.lrow .main .l1{font-size:calc(var(--t-body) * var(--scale));font-weight:500}
+.lrow .main .l2{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);word-break:keep-all}
+/* 第三、四行（2026-12-05）：场次的数值与用药。都单行截断 + title 给全文 ——
+   一行里四种药能占三行，列表会被撑散；要看全的进「修改」。
+   ★ word-break:keep-all：不这么写，窄屏会在「超/滤率」「脱/水」这种词中间折断。 */
+.lrow .main .l3{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.lrow .main .l4{font-size:calc(var(--t-unit) * var(--scale));color:var(--ink-3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+/* 行内两个按钮（修改 / ✕）在 390 宽会吃掉一大截正文宽度 → 收紧内边距，
+   正文能多放三四个字，且不换行。 */
+.lrow .acts .btn{padding:5px 8px}
+.lrow .val{font-family:var(--mono);font-size:calc(var(--t-h3) * var(--scale));font-weight:500;white-space:nowrap}
+.lrow .acts{display:flex;gap:var(--s1);flex:none}
+/* 透析期间的血压行（2026-12-05）：整行淡蓝底，不写"透中"字样。
+   ★ 底色只是线索，事实写在 title / aria-label（「透析期间 09:12–12:30」），
+     不靠颜色单独承载信息。
+   ★ 左右各撑 8px 让底色有呼吸，再用 padding 补回来 —— 文字与其它行严格对齐。
+   ★ 分隔线在这种行上让位，否则底色被一条横线切开，像两个人拼的。 */
+.lrow.in-hd{background:var(--accent-soft);border-bottom-color:transparent;border-radius:10px;
+  margin-inline:calc(-1 * var(--s2));padding-inline:var(--s2)}
+.lrow.in-hd .t{color:var(--accent);font-weight:600}
+
+/* 场次状态行（2026-12-05 改版）：卡片里唯一的一行事实 —— 什么时候上机、下机、多久。
+   ★ 原来这里挂着「开始透析 / 结束透析 / 改时间 / 补录时间段」四个按钮，
+     现在按钮进了快录区（键盘下方），这里只读，状态换了也不改布局。 */
+.hdline{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;
+  margin:0 0 var(--s3);font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2)}
+.hdline b{color:var(--ink);font-weight:600}
+.hdline .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3);flex:none}
+.hdline.run .dot{background:var(--accent)}
+.hdline.done .dot{background:var(--ok)}
+.hdline .tm{font-family:var(--mono);color:var(--ink);white-space:nowrap}
+/* 快录：键盘下那一行（左提示 / 右清空），高度与血压页 padline 对齐（36px，见上） */
+.padln{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:36px}
+.padln .sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.padln .btn{flex:none}
+/* 抽屉里「时间段」两个时刻输入 */
+.tin{display:flex;align-items:center;gap:6px;flex:1 1 0;min-width:0;white-space:nowrap;
+  font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2)}
+/* 标签文字不许折行：390 宽两个时刻并排，「开始」曾被打成两行的「开/始」 */
+.tin input[type=time]{flex:1 1 auto;width:100%;min-width:0;
+  font-family:var(--mono);font-size:calc(var(--t-sub) * var(--scale));
+  padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink)}
+/* 只读小结（透析页已结束态）：说明文字太长时会被数值和徽章挤成竖排
+   （「按 3.8 h 算」曾排成 按/3.8/h/算 四行），所以让说明独占第二行 */
+.hd-sum .dv-row{flex-wrap:wrap}
+.hd-sum .dv-rn{flex:1 1 auto;min-width:6.5em;order:4}
+.hd-sum .badge{order:3}
+/* 只读的用药 chip：不是可点的选择器，别用选中态（整块强调蓝） */
+.chip.ro{background:var(--surface);border-color:var(--rule);color:var(--ink-2);cursor:default}
+/* 已结束的用药区：高亮＝这一场给过（只是标签，点不动） */
+.chip.ro.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--ink)}
+/* 「修改」抽屉里的保存：抽屉要滚很久才到底（五格+键盘+时间段+用药+更多），
+   把保存钉在底部，滚到哪儿都能按。 */
+#hdSheet #fSave{position:sticky;bottom:0;z-index:3;box-shadow:0 -10px 18px var(--paper)}
+
+/* 状态标签：语义色只在此处、数值、区间条、图表点出现 */
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:var(--r-pill);
+  font-size:calc(var(--t-label) * var(--scale));font-weight:600;border:1px solid var(--rule);color:var(--ink-2);white-space:nowrap;max-width:100%}
+.badge>span{overflow:hidden;text-overflow:ellipsis}
+.badge::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--ink-3);flex:none}
+.badge.ok{color:var(--ok);border-color:var(--ok-soft);background:var(--ok-soft)}.badge.ok::before{background:var(--ok)}
+.badge.warn{color:var(--warn);border-color:var(--warn-soft);background:var(--warn-soft)}.badge.warn::before{background:var(--warn)}
+.badge.bad{color:var(--bad);border-color:var(--bad-soft);background:var(--bad-soft)}.badge.bad::before{background:var(--bad)}
+
+/* ── 12. Toast ── */
+.toast{position:fixed;left:50%;bottom:calc(var(--tabbar-h) + var(--s5) + env(safe-area-inset-bottom));
+  transform:translateX(-50%) translateY(12px);z-index:120;display:flex;align-items:center;gap:var(--s3);
+  background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:var(--r-pill);
+  font-size:calc(var(--t-sub) * var(--scale));box-shadow:var(--shadow-float);
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100% - 28px)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.toast button{border:0;background:none;color:var(--accent-h);font-weight:600;cursor:pointer;font-size:inherit;padding:4px 6px}
+/* ★ 2026-12-06 修复：原来只覆盖 data-theme 锁定，跟随系统深色时 Toast 链接色不切换 */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .toast button{color:var(--accent)}
+}
+:root[data-theme="dark"] .toast button{color:var(--accent)}
+
+/* ── 状态组件：Empty / Error / Skeleton ── */
+.empty{text-align:center;padding:var(--s10) var(--s4);color:var(--ink-3)}
+.empty .ico{width:44px;height:44px;margin:0 auto var(--s3);border-radius:var(--r-ctrl);background:var(--surface-2);
+  display:grid;place-items:center;color:var(--ink-3);font-size:20px}
+.empty b{display:block;color:var(--ink-2);font-size:calc(var(--t-body) * var(--scale));font-weight:600;margin-bottom:var(--s1)}
+.empty p{font-size:calc(var(--t-sub) * var(--scale));margin:0 auto var(--s4);max-width:34ch;line-height:1.7}
+.errbox{background:var(--bad-soft);border:1px solid var(--bad);border-radius:var(--r-ctrl);padding:var(--s3);
+  color:var(--bad);font-size:calc(var(--t-sub) * var(--scale));line-height:1.6}
+
+/* 表格（数据型页面） */
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:calc(var(--t-sub) * var(--scale))}
+th,td{padding:9px 8px;border-bottom:1px solid var(--rule-2);text-align:left;white-space:nowrap}
+thead th{background:var(--surface);border-bottom:1px solid var(--rule);color:var(--ink-2);font-weight:600;
+  font-size:calc(var(--t-unit) * var(--scale));position:sticky;top:0;z-index:2}
+td.n{text-align:right}
+/* ★ 2026-12-05：宽屏下 4 列表格撑满 1150px、列距过大，数值和表头对不上。
+   数值列按内容收窄，剩余空间留给首列。 */
+th.n,td.n{width:1%;white-space:nowrap}
+tbody tr:hover{background:var(--surface)}
+/* ★ 2026-12-05：宽屏正文行宽封顶 —— 1150px 一行远超舒适阅读宽度（45–75 字符）。 */
+body[data-wide="1"] .sub{max-width:68ch}
+/* 同理，宽屏表格也封顶：数值列按内容收窄后，剩余空间会全被日期列吃掉，
+   出现「1166px 宽的表里只有 4 列、日期列空着 1000px」。 */
+body[data-wide="1"] table{max-width:780px}
+
+/* 窄屏由 auto-fit 自动降列，不再硬指定列数（避免挤到需要裁切数值） */
+/* ── 口令门 ──
+   线上部署包零数据，没口令且本机无记录时先拦在这里（与旧站手机版同一做法）。
+   盖住整个视口，z-index 高于 tabbar / 浮层；打印时隐藏。 */
+#gate{position:fixed;inset:0;z-index:400;background:var(--paper);
+  display:flex;align-items:center;justify-content:center;padding:var(--s6)}
+#gate[hidden]{display:none}
+#gate .gatecard{width:100%;max-width:340px;background:var(--paper);border:1px solid var(--rule);
+  border-radius:var(--r-card);box-shadow:var(--shadow-float);padding:var(--s8) var(--s6) var(--s6);text-align:center}
+#gate .gt{font-size:calc(var(--t-h2) * var(--scale));font-weight:700;color:var(--ink)}
+#gate .gs{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);margin:var(--s2) 0 var(--s5);line-height:1.7}
+#gateTok{width:100%;min-height:48px;font-size:calc(var(--t-h3) * var(--scale));padding:var(--s3);
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);background:var(--surface);color:var(--ink);
+  text-align:center;letter-spacing:4px;font-family:var(--sans)}
+#gateTok:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus)}
+#gateGo{width:100%;margin-top:var(--s3)}
+/* 「先看本机旧数据」出口：只在拉不到云端且本机确有数据时显示（main.js gateOfferLocal） */
+#gateLocal{width:100%;margin-top:var(--s2);font-size:calc(var(--t-unit) * var(--scale));white-space:normal}
+#gateLocal[hidden]{display:none}
+#gateMsg{font-size:calc(var(--t-unit) * var(--scale));color:var(--bad);margin-top:var(--s3);min-height:18px}
+@media print{#gate{display:none!important}}
+
+/* ── 透析「本次用药」列表：药名 / 剂量 / 单位 / 删除，一行一条 ── */
+.med-list{display:flex;flex-direction:column;gap:var(--s2)}
+.med-row{display:flex;align-items:center;gap:var(--s2);
+  background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-ctrl);padding:6px 8px}
+.med-row .med-name{flex:1 1 auto;min-width:0;font-size:calc(var(--t-body) * var(--scale));
+  color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.med-row .med-dose{flex:0 0 84px;width:84px;min-height:36px;padding:4px 8px;text-align:right;
+  font-family:var(--mono);border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  background:var(--paper);color:var(--ink)}
+.med-row .med-unit{flex:0 0 60px;width:60px;min-height:36px;padding:4px 8px;
+  border:1px solid var(--rule);border-radius:var(--r-ctrl);background:var(--paper);color:var(--ink)}
+.med-row .med-dose:focus,.med-row .med-unit:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus)}
+
+/* ── AI 口令表 / 长期记忆（「我的 · 数据与设置」两张卡共用） ──
+   一套形态两处用：一行一条短文本 + 加/改/删；记忆多一个置顶标记。
+   不复用 .lrow：那是血压流水的重行，用在这里会把两条短文本撑得很空。 */
+.mklist{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s3)}
+.mkgroup{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3);margin-top:var(--s1)}
+.mkrow{display:flex;align-items:flex-start;gap:var(--s2);
+  background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-ctrl);padding:8px 10px}
+.mkrow.pin{background:var(--accent-soft);border-color:var(--accent-line)}
+.mkrow .mkkey{flex:0 0 auto;font-family:var(--mono);font-weight:600;color:var(--accent);
+  font-size:calc(var(--t-body) * var(--scale))}
+.mkrow .mktx{flex:1 1 auto;min-width:0;font-size:calc(var(--t-sub) * var(--scale));
+  color:var(--ink);line-height:1.5;word-break:break-word}
+.mkrow .mkacts{flex:0 0 auto;display:flex;gap:var(--s2);align-items:center}
+.mkrow.edit{flex-direction:column;align-items:stretch;gap:var(--s1)}
+.mkrow input,.mkrow textarea{width:100%;font-size:calc(var(--t-body) * var(--scale));
+  padding:6px 8px;border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  background:var(--paper);color:var(--ink);font-family:inherit;line-height:1.5}
+.mkrow textarea{resize:vertical;min-height:44px}
+.mkrow input:focus,.mkrow textarea:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus)}
+.mkrow .mkkey-in{font-family:var(--mono);max-width:140px}
+.mkrow.edit .mkacts{justify-content:flex-end}
+.mkline{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}
+.mkempty{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-3);line-height:1.6;padding:var(--s1) 0}
+.mkpre{margin-top:var(--s2);max-height:200px;overflow-y:auto;white-space:pre-wrap;
+  font-family:var(--mono);font-size:calc(var(--t-label) * var(--scale));line-height:1.6;
+  color:var(--ink-2);background:var(--surface-2);border:1px solid var(--rule);
+  border-radius:var(--r-ctrl);padding:var(--s2)}
+
+/* ── 昨日回顾（血压报告页的单日解读卡） ──
+   折叠用原生 <details>：零状态、可访问、打印前由 JS 统一展开。
+   摘要行给结论（几次 / 均值 / 几次未达标），细节展开才看。 */
+.bp-rev{margin:0}
+.bp-rev>summary{display:flex;align-items:center;gap:var(--s3);cursor:pointer;
+  list-style:none;padding:var(--s1) 0}
+.bp-rev>summary::-webkit-details-marker{display:none}
+.bp-rev>summary::marker{content:''}
+.bp-rev .bp-rev-sum{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bp-rev .bp-rev-t{font-size:calc(var(--t-h3) * var(--scale));font-weight:600;color:var(--ink)}
+.bp-rev .bp-rev-meta{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-3);
+  line-height:1.5;word-break:break-word}
+.bp-rev .bp-rev-cue{flex:0 0 auto;font-size:calc(var(--t-sub) * var(--scale));
+  color:var(--accent);font-weight:600}
+.bp-rev .bp-rev-cue::after{content:'展开'}
+.bp-rev[open] .bp-rev-cue::after{content:'收起'}
+.bp-rev>summary:focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--r-ctrl)}
+/* 翻页：26px 小方块，跟「展开」一个克制级别 —— 它是附属操作，不该抢标题的注意力 */
+.bp-rev .bp-rev-nav{flex:0 0 auto;display:flex;gap:2px}
+.bp-rev .bp-rev-arrow{width:26px;height:26px;padding:0;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--rule-2);border-radius:var(--r-ctrl);background:transparent;
+  color:var(--ink-2);font-size:calc(var(--t-sub) * var(--scale));line-height:1;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.bp-rev .bp-rev-arrow:disabled{opacity:.3;cursor:default}
+.bp-rev .bp-rev-arrow:not(:disabled):active{background:var(--surface-2)}
+/* 窄屏先收起「展开/收起」字样：整条 summary 都能点开，字样是冗余的；
+   箭头不能藏 —— 它是唯一的翻页入口 */
+@media (max-width:420px){.bp-rev .bp-rev-cue{display:none}}
+@media print{.bp-rev .bp-rev-nav{display:none}}
+.bp-rev-body{padding-top:var(--s3);margin-top:var(--s2);border-top:1px solid var(--rule-2)}
+.bp-rev-lines{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s4)}
+.bp-rev-line{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);line-height:1.6}
+.bp-rev-line b{color:var(--ink)}
+.bp-rev-tips{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s4)}
+.bp-rev-tip{font-size:calc(var(--t-sub) * var(--scale));line-height:1.6;
+  padding:8px 10px;border-radius:var(--r-ctrl);border-left:3px solid var(--rule)}
+.bp-rev-tip.bad{background:var(--bad-soft);border-left-color:var(--bad);color:var(--bad)}
+.bp-rev-tip.warn{background:var(--warn-soft);border-left-color:var(--warn);color:var(--warn)}
+.bp-rev-tip.ok{background:var(--ok-soft);border-left-color:var(--ok);color:var(--ok)}
+.bp-rev-tip.info{background:var(--surface-2);border-left-color:var(--ink-3);color:var(--ink-2)}
+.bp-rev-foot{margin-top:var(--s4);font-size:calc(var(--t-label) * var(--scale));
+  color:var(--ink-3);line-height:1.6}
+/* AI 解读段：与规则版视觉上分开，一眼能看出哪部分是模型写的 */
+.bp-rev-ai{margin-top:var(--s4)}
+.bp-rev-ai:empty{display:none}
+.bp-rev-ai-hd{font-size:calc(var(--t-label) * var(--scale));font-weight:600;
+  color:var(--accent);letter-spacing:.02em;margin-bottom:var(--s2)}
+.bp-rev-ai-tx{font-size:calc(var(--t-sub) * var(--scale));line-height:1.7;color:var(--ink-2);
+  white-space:pre-wrap;word-break:break-word;
+  background:var(--accent-soft);border-left:3px solid var(--accent-line);
+  border-radius:var(--r-ctrl);padding:10px 12px}
+.bp-rev-ai-tx.bp-rev-ai-dim{background:var(--surface-2);border-left-color:var(--rule);
+  color:var(--ink-3)}
+/* 打印：折叠的细节也要进纸面（JS 会先 open，这里兜一层，防 JS 没跑到） */
+@media print{.bp-rev-body{display:block !important}}
+
+/* ── 首次使用引导（阶段 2） ──
+   ★ 只占一行：首页首屏是「记一笔」键盘，引导条多占一块就把键盘挤出屏幕。
+     宁可信息少，也不挡每天最高频的那个动作。 */
+.onboard{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2);
+  background:var(--accent-soft);border:1px solid var(--accent-line);
+  border-radius:var(--r-card);padding:var(--s2) var(--s3)}
+/* 单行 + 省略号：这一条最多占 ~36px，多一行就把「保存」按钮顶出屏幕（实测过） */
+.onboard-tx{flex:1;min-width:0;font-size:calc(var(--t-sub) * var(--scale));
+  line-height:1.45;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.onboard-tx b{color:var(--ink);font-weight:600}
+.onboard-x{flex:0 0 auto;width:30px;height:30px;border:0;padding:0;cursor:pointer;
+  background:transparent;color:var(--ink-3);font-size:18px;line-height:1;
+  border-radius:var(--r-ctrl)}
+.onboard-x:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* 示例数据条：同一条骨架，换成警示色 —— 它要表达的是"这些数字不是你的" */
+.onboard.demo{background:var(--warn-soft);border-color:var(--warn)}
+
+/* 三步面板：一步一行，做完的打勾并变绿 —— 进度看得见，不用文字说"已完成 1/3" */
+.ob-step{display:flex;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--rule-2)}
+.ob-step:last-child{border-bottom:0}
+.ob-no{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--ink-2);font-weight:600;
+  font-size:calc(var(--t-unit) * var(--scale))}
+.ob-step.done .ob-no{background:var(--ok-soft);color:var(--ok)}
+.ob-bd{flex:1;min-width:0}
+.ob-bd b{display:block;font-size:calc(var(--t-body) * var(--scale));font-weight:600;color:var(--ink)}
+.ob-bd p{margin:2px 0 0;font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-3);line-height:1.6}
+.ob-act{margin-top:var(--s2)}
+.ob-form{margin-top:var(--s3);padding:var(--s3);background:var(--surface-2);
+  border-radius:var(--r-ctrl)}
+/* 三个框平分一行。第一版用 flex:1 1 6em，420px 宽下第三个被挤到第二行、
+   独占一整行，看着像漏排了。改成 basis 0 强制同排。 */
+.ob-row3{display:flex;gap:var(--s2);align-items:flex-end}
+.ob-f{display:flex;flex-direction:column;gap:2px;flex:1 1 0;min-width:0}
+.ob-f span{font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3)}
+.ob-f input{padding:7px 9px;border:1px solid var(--rule);border-radius:var(--r-ctrl);
+  background:var(--paper);color:var(--ink);
+  font-size:calc(var(--t-sub) * var(--scale));font-variant-numeric:tabular-nums;width:100%;
+  appearance:textfield;-webkit-appearance:textfield}
+/* 数字框的上下箭头只有 3 位数宽，却占掉了「如 1968」这种占位提示的位置 */
+.ob-f input::-webkit-outer-spin-button,
+.ob-f input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+/* AI 本轮替用户查了什么（2026-12-10）：小字、偏淡，不抢正文 */
+.msg .qlog{display:block;margin-top:6px;font-size:calc(var(--t-sub) * var(--scale));opacity:.7}
+
+/* ── 今日 → 用药（不绑血压 / 透析的日常药） ── */
+.dmnote{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2);line-height:1.6}
+.dmd{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+/* 胶囊清单：药名 + 剂量 / 已服次数，可多选。★ 不用整行——一行一药太占首屏。 */
+.dmcaps{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.dmpill{display:flex;align-items:center;gap:var(--s1);min-width:0;max-width:100%;
+  padding:7px 10px;border:1px solid var(--rule);border-radius:999px;background:var(--surface)}
+.dmpill.picked{border-color:var(--accent);background:var(--accent-soft)}
+.dmpill .dp-main{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0;
+  font-size:calc(var(--t-body) * var(--scale));color:var(--ink);
+  background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.dmpill .dp-sub{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2)}
+.dmpill .dp-tick{color:var(--accent);font-weight:600}
+.dmpill .dp-time{flex:none;font-size:calc(var(--t-sub) * var(--scale));color:var(--accent);
+  background:none;border:0;border-left:1px solid var(--rule);padding:0 0 0 var(--s1);cursor:pointer}
+/* 卡标题行两个按钮：新增为主、管理为 ghost，不让次要入口抢视觉 */
+.dm-hdacts{display:flex;align-items:center;gap:var(--s1)}
+/* 流水账只读：整行可点（跳到那天改），但不带改/删按钮 */
+.lrow[data-dmjump]{cursor:pointer}
+.lrow[data-dmjump]:active{background:var(--accent-soft)}
+.dmrow{display:flex;align-items:center;gap:var(--s2);padding:var(--s2) 0;
+  border-bottom:1px solid var(--rule-2);min-height:52px}
+.dmrow:last-child{border-bottom:0}
+.dmrow .n{flex:1;min-width:0}
+.dmname{font-size:calc(var(--t-body) * var(--scale));background:none;border:0;padding:0;
+  color:var(--ink);cursor:pointer;text-align:left}
+.dmrow .r{flex:none;text-align:right;font-size:calc(var(--t-unit) * var(--scale));
+  color:var(--ink-3);background:none;border:0;cursor:pointer;padding:4px 0}
+.dmrow .r.on{color:var(--accent)}
+.dmrow .acts{display:flex;gap:var(--s1);flex:none}
+.dmrow .acts .btn{padding:5px 8px}
+/* 点选态：整行浅底 + 勾，明确「已选中但还没记」，与右侧「已服」事实分开 */
+.dmrow.picked{background:var(--accent-soft);border-radius:var(--r-ctrl);
+  margin-inline:calc(-1 * var(--s2));padding-inline:var(--s2)}
+.dmname[aria-pressed="true"]{color:var(--accent)}
+.dmname .tick{color:var(--accent);margin-right:4px}
+.dmname .sub{display:block;margin-top:2px}
+
+/* ── 透析页 · 透析费用（开始透析按钮下方） ── */
+.chips.hfee-caps{min-height:36px}
+.chip.hfee{font-size:calc(var(--t-body) * var(--scale));padding:7px 12px}
+.chip.hfee .hfee-o{font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-3)}
+.chip.hfee[aria-pressed="true"] .hfee-o{color:var(--on-accent);opacity:.8}
+.hfee-rec{margin-top:var(--s2)}
+.hfee-rec-row{display:flex;justify-content:space-between;gap:var(--s2);
+  padding:5px 0;border-bottom:1px solid var(--rule-2);font-size:calc(var(--t-sub) * var(--scale));color:var(--ink-2)}
+.hfee-rec-row:last-child{border-bottom:0}

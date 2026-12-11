@@ -1,0 +1,27 @@
+{
+  // ⚠️ 这份配置目前**不参与任何检查**，只是给以后接 tsc --checkJs 留的起点。
+  //
+  // 2026-12-10 试跑（checkJs: true）结果：约 240 个错误，抽样看绝大多数是推断假阳性 ——
+  // app/js/ui/components.js 的 $ / $$ 没有 JSDoc 类型，tsc 把 root = document 的默认值
+  // 推成 Document，于是「传一个元素进去」就报 "HTMLElement 缺 Document 的 96 个属性"（约 100 处），
+  // querySelector 的返回值是 Element 又报 "没有 onclick / dataset"（60 多处）。
+  // 要让它有用，得先给共享工具（$ / $$ / esc）和数据形状（emptyArchive / emptySession）
+  // 补 JSDoc 类型，再把剩下的真问题逐个修掉 —— 那是独立的一件事。
+  //
+  // 在那之前 checkJs 保持 false：编辑器不会在 JS 里画红波浪线，npx tsc 也是空跑。
+  // 现在生效的那一道静态检查是 ESLint（npm run lint）：抓未定义变量与死代码。
+  //
+  // 不想要这个占位文件的话直接删掉：git rm tsconfig.json
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["app/js/**/*.js"]
+}

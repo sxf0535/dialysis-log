@@ -1,0 +1,123 @@
+/* ============================================================
+   健康档案 · 设计 Token（jianyueui 2026-12-09 版）
+   唯一色彩/尺寸真相。组件与页面只引用变量，不写死色值。
+   硬规则：语义色（ok/warn/bad）只用于状态标签、数值、区间条、图表点，
+           按钮/图标/装饰一律不用 —— 红色一出现就代表"有事"。
+   深色 = 四层明度（外框 < 画布 < 控件 < 选中）+ 2px 雪花底，见 --nav/--grain*。
+   ============================================================ */
+:root{
+  /* 外框层与颗粒（浅色：外框略深一档，无颗粒） */
+  --nav:#F1F2F4; --nav-active:#FFFFFF;
+  --grain:none; --grain2:none; --grain3:none;
+  /* 面 */
+  --paper:#FFFFFF;
+  --surface:#F6F8FA;
+  --surface-2:#EEF1F5;
+  /* 墨 */
+  --ink:#14171C;
+  --ink-2:#5A6470;
+  /* ★ 2026-12-05：原 #8A93A0 在白底只有 3.1:1、灰卡 2.91:1、蓝浅底 2.75:1，
+     低于 AA 4.5:1（实测 42 处违规）。#656D79 = 白底 5.23 / 灰卡 4.91 / 蓝浅底 4.63。 */
+  --ink-3:#656D79;
+  /* 线 */
+  --rule:#DCE2EA;
+  --rule-2:#EDF0F4;
+  /* 强调：唯一 */
+  --accent:#345DE3;
+  --accent-h:#274BC3;
+  --accent-soft:#EDF1FE;
+  --accent-line:#CDD8FF;
+  /* 实心强调底上的前景（Logo/主按钮/选中胶囊/跳链）。
+     ★ 2026-12-06：深色下强调蓝变亮 #6B8CFF，白字在其上仅 ~3:1 不达 AA —— 深色块压深为墨 */
+  --on-accent:#FFFFFF;
+  /* 遮罩层（抽屉背景） */
+  --scrim:rgba(15,18,22,.42);
+  /* 语义
+     ★ 2026-12-05：两个色在各自的 -soft 底上原来不达 AA：
+       --warn #B7791F on #FFF6E8 = 3.40:1（实测 8 处徽章违规）
+       --ok   #1A7F5A on #EAF4EF = 4.42:1（差一点）
+     调深后：warn 4.84:1 / ok 4.72:1（soft 底），白底 5.19 / 5.31。 */
+  --ok:#167A57;   --ok-soft:#EAF4EF;
+  --warn:#96620A; --warn-soft:#FFF6E8;
+  --bad:#C0392B;  --bad-soft:#FBEDEB;
+  /* 圆角：只有三档 */
+  --r-card:20px;
+  --r-ctrl:12px;
+  --r-pill:999px;
+  /* 间距（4 基数） */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px;
+  --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+  /* 字阶 */
+  --t-label:11px; --t-unit:12px; --t-sub:13px; --t-body:15px;
+  --t-h3:17px; --t-h2:20px; --t-num:28px; --t-hero:40px;
+  /* 字体：无 Geist 时自动回落系统栈，不带字体文件也成立 */
+  --sans:"Geist Sans","Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"Geist Mono","Cascadia Mono","SF Mono",ui-monospace,Consolas,monospace;
+  /* 阴影：仅浮层用，卡片不用阴影靠底色分层 */
+  --shadow-float:0 8px 24px rgba(20,23,28,.10);
+  --shadow-hair:0 1px 2px rgba(20,23,28,.05);
+  /* 布局 */
+  --shell-phone:460px;
+  --shell-wide:1240px;
+  --pad-x:14px;
+  --tabbar-h:60px;
+  /* AI 入口收进导航条内部后不再压正文，补偿归零（留变量方便以后微调） */
+  --ask-lift:0px;
+  /* iOS 软键盘高度：Safari 不 resize layout viewport，由 ask.js 用 visualViewport 实测后写到
+     这个变量上，输入区才不会被键盘盖住。默认 0 —— 桌面与安卓（会 resize）不受影响。 */
+  --kb:0px;
+  /* 焦点 */
+  --focus:0 0 0 2px var(--paper),0 0 0 4px var(--accent);
+  /* 大字号模式倍数（设置里可改，所有字号 calc 都乘它） */
+  --scale:1;
+}
+
+@font-face{font-family:"Geist Sans";font-style:normal;font-weight:100 900;font-display:swap;
+  src:url("../assets/fonts/Geist-Variable.subset.woff2") format("woff2")}
+@font-face{font-family:"Geist Mono";font-style:normal;font-weight:100 900;font-display:swap;
+  src:url("../assets/fonts/GeistMono-Variable.subset.woff2") format("woff2")}
+
+/* 深色：跟随系统，可被 data-theme="light" 锁定回浅色 */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    /* 面：外框最深 → 画布 → 控件抬起（四层，差 18 个色阶才看得出结构） */
+    --nav:#131414; --nav-active:#2E2E30;
+    --paper:#2E2E2E; --surface:#252525; --surface-2:#1A1A1B;
+    /* 墨：ink-3 已按 #252525 底验过 AA ≈4.8:1 */
+    --ink:#F2F2F3; --ink-2:#B0B2B4; --ink-3:#8C8C8E;
+    --rule:#333334; --rule-2:#262627;
+    --accent:#6B8CFF; --accent-h:#8AA4FF; --accent-soft:#2A2A2C; --accent-line:#3F4043;
+    --on-accent:#101318;
+    --scrim:rgba(0,0,0,.6);
+    --ok:#4FBF8B; --ok-soft:#173026;
+    --warn:#E0A64B; --warn-soft:#332817;
+    --bad:#F0705F; --bad-soft:#3A211D;
+    --shadow-float:0 8px 24px rgba(0,0,0,.45);
+    --shadow-hair:0 1px 2px rgba(0,0,0,.3);
+    --focus:0 0 0 2px var(--paper),0 0 0 4px var(--accent);
+    /* 颗粒：2px 雪花抖动，配 image-rendering:pixelated + background-size:128px */
+    --grain:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='64'%3E%3Cfilter%20id='g'%20color-interpolation-filters='sRGB'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.75'%20numOctaves='1'%20seed='7'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type='discrete'%20tableValues='0.14314%200.14706'/%3E%3CfeFuncG%20type='discrete'%20tableValues='0.14314%200.14706'/%3E%3CfeFuncB%20type='discrete'%20tableValues='0.14314%200.14706'/%3E%3CfeFuncA%20type='discrete'%20tableValues='1%201'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='64'%20height='64'%20filter='url(%23g)'/%3E%3C/svg%3E");
+    --grain2:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='64'%3E%3Cfilter%20id='g'%20color-interpolation-filters='sRGB'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.75'%20numOctaves='1'%20seed='7'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type='discrete'%20tableValues='0.17843%200.18235'/%3E%3CfeFuncG%20type='discrete'%20tableValues='0.17843%200.18235'/%3E%3CfeFuncB%20type='discrete'%20tableValues='0.17843%200.18235'/%3E%3CfeFuncA%20type='discrete'%20tableValues='1%201'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='64'%20height='64'%20filter='url(%23g)'/%3E%3C/svg%3E");
+    --grain3:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='64'%3E%3Cfilter%20id='g'%20color-interpolation-filters='sRGB'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.75'%20numOctaves='1'%20seed='7'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type='discrete'%20tableValues='0.07647%200.08039'/%3E%3CfeFuncG%20type='discrete'%20tableValues='0.07647%200.08039'/%3E%3CfeFuncB%20type='discrete'%20tableValues='0.07647%200.08039'/%3E%3CfeFuncA%20type='discrete'%20tableValues='1%201'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='64'%20height='64'%20filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+}
+/* data-theme="dark" 强制深色（与上面块同值） */
+:root[data-theme="dark"]{
+  --nav:#131414; --nav-active:#2E2E30;
+  --paper:#2E2E2E; --surface:#252525; --surface-2:#1A1A1B;
+  --ink:#F2F2F3; --ink-2:#B0B2B4; --ink-3:#8C8C8E;
+  --rule:#333334; --rule-2:#262627;
+  --accent:#6B8CFF; --accent-h:#8AA4FF; --accent-soft:#2A2A2C; --accent-line:#3F4043;
+  --on-accent:#101318;
+  --scrim:rgba(0,0,0,.6);
+  --ok:#4FBF8B; --ok-soft:#173026;
+  --warn:#E0A64B; --warn-soft:#332817;
+  --bad:#F0705F; --bad-soft:#3A211D;
+  --shadow-float:0 8px 24px rgba(0,0,0,.45);
+  --shadow-hair:0 1px 2px rgba(0,0,0,.3);
+  --focus:0 0 0 2px var(--paper),0 0 0 4px var(--accent);
+  /* 颗粒：2px 雪花抖动，配 image-rendering:pixelated + background-size:128px */
+  --grain:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='64'%3E%3Cfilter%20id='g'%20color-interpolation-filters='sRGB'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.75'%20numOctaves='1'%20seed='7'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type='discrete'%20tableValues='0.14314%200.14706'/%3E%3CfeFuncG%20type='discrete'%20tableValues='0.14314%200.14706'/%3E%3CfeFuncB%20type='discrete'%20tableValues='0.14314%200.14706'/%3E%3CfeFuncA%20type='discrete'%20tableValues='1%201'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='64'%20height='64'%20filter='url(%23g)'/%3E%3C/svg%3E");
+  --grain2:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='64'%3E%3Cfilter%20id='g'%20color-interpolation-filters='sRGB'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.75'%20numOctaves='1'%20seed='7'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type='discrete'%20tableValues='0.17843%200.18235'/%3E%3CfeFuncG%20type='discrete'%20tableValues='0.17843%200.18235'/%3E%3CfeFuncB%20type='discrete'%20tableValues='0.17843%200.18235'/%3E%3CfeFuncA%20type='discrete'%20tableValues='1%201'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='64'%20height='64'%20filter='url(%23g)'/%3E%3C/svg%3E");
+  --grain3:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='64'%3E%3Cfilter%20id='g'%20color-interpolation-filters='sRGB'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.75'%20numOctaves='1'%20seed='7'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type='discrete'%20tableValues='0.07647%200.08039'/%3E%3CfeFuncG%20type='discrete'%20tableValues='0.07647%200.08039'/%3E%3CfeFuncB%20type='discrete'%20tableValues='0.07647%200.08039'/%3E%3CfeFuncA%20type='discrete'%20tableValues='1%201'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='64'%20height='64'%20filter='url(%23g)'/%3E%3C/svg%3E");
+}

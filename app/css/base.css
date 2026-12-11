@@ -1,0 +1,94 @@
+/* ============================================================
+   健康档案 · 基础层：reset + 排版 + 布局铁律（v2 §5.6）
+   ★ 所有层共用一个 .shell 容器统一控宽 —— 顶栏/分段/正文/页脚
+     不允许各设 max-width。这是旧站电脑端排版反复出错的根因。
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  /* 画布层：深色下 --paper 是"控件层"色（#2E2E2E），颗粒随之用 --grain2（#2D/#2E 两档）。
+     浅色模式三个颗粒变量都是 none，这一行等于没写。 */
+  background-color:var(--paper);background-image:var(--grain2);
+  background-size:128px 128px;image-rendering:pixelated;
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:calc(var(--t-body) * var(--scale));
+  line-height:1.6;letter-spacing:-.011em;
+  -webkit-font-smoothing:antialiased;
+  touch-action:manipulation;
+}
+/* ★ 2026-12-05 记录：曾试过用 font-feature-settings:"zero" 0 关掉 Geist Mono 的斜线零，
+   实测无效 —— 子集与完整字体的 zero 0 / zero 1 / normal 三种设置渲染完全一致，
+   斜线零是该字体的默认字形，没有开关（subset_fonts.py 的特性白名单里也没有 zero）。
+   唯一能去掉斜线零的办法是数值改用无衬线 + tabular-nums（已验证有效），
+   代价是失去等宽数字的观感 —— 属于审美取舍，留给用户决定，未擅自改。 */
+h1,h2,h3,h4{margin:0;font-weight:600;letter-spacing:-.02em;line-height:1.3}
+h1{font-size:calc(var(--t-h2) * var(--scale))}
+h2{font-size:calc(var(--t-h3) * var(--scale))}
+h3{font-size:calc(var(--t-body) * var(--scale))}
+p{margin:.4em 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font-family:inherit}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--r-ctrl)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}
+
+/* 数字一律等宽对齐 */
+.num,.tile-v,.range-v,td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sub{color:var(--ink-2);font-size:calc(var(--t-sub) * var(--scale))}
+.unit{color:var(--ink-3);font-size:calc(var(--t-unit) * var(--scale));font-weight:400}
+
+/* ── 布局铁律：唯一容器 ── */
+.shell{
+  width:100%;max-width:var(--shell-phone);
+  margin:0 auto;padding-left:var(--pad-x);padding-right:var(--pad-x);
+}
+/* 数据型页面（表格/趋势为主）在宽屏放宽 */
+body[data-wide="1"] .shell{max-width:var(--shell-wide)}
+@media (min-width:1024px){
+  :root{--pad-x:20px}
+  .shell{max-width:var(--shell-phone)}
+  body[data-wide="1"] .shell{max-width:var(--shell-wide)}
+}
+
+/* 应用骨架 */
+#app{min-height:100dvh;display:flex;flex-direction:column}
+/* 外框层：顶栏/分段条/底栏用 --nav（深色 #131414，比画布深 18 个色阶）+ --grain3。
+   ★ 必须写 background-color 而不是 background 简写 —— 简写会把 background-image 重置成
+     none，颗粒整片消失（这个坑实测踩过一次）。 */
+.appbar-wrap{position:sticky;top:0;z-index:40;
+  background-color:var(--nav);background-image:var(--grain3);
+  background-size:128px 128px;image-rendering:pixelated;
+  border-bottom:1px solid var(--rule)}
+.seg-wrap{background-color:var(--nav);background-image:var(--grain3);
+  background-size:128px 128px;image-rendering:pixelated;
+  border-bottom:1px solid var(--rule)}
+main{flex:1;padding-top:var(--s4);padding-bottom:calc(var(--tabbar-h) + var(--s6) + var(--ask-lift) + env(safe-area-inset-bottom))}
+.tabbar-wrap{position:fixed;left:0;right:0;bottom:0;z-index:50;
+  /* 底栏同属外框层。保留原来的半透明 + 背景模糊，只把底色从 --paper 换成 --nav */
+  background-color:color-mix(in srgb,var(--nav) 92%,transparent);
+  background-image:var(--grain3);background-size:128px 128px;image-rendering:pixelated;
+  -webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);
+  border-top:1px solid var(--rule)}
+.view{display:none}
+.view.active{display:block}
+.page-foot{padding:var(--s3) 0 var(--s5);font-size:calc(var(--t-label) * var(--scale));color:var(--ink-3)}
+
+/* 离线状态条：不弹窗打断 */
+.netbar{background:var(--warn-soft);color:var(--warn);font-size:calc(var(--t-unit) * var(--scale));
+  padding:6px 0;border-bottom:1px solid var(--rule)}
+.netbar .shell{display:flex;align-items:center;gap:var(--s2)}
+
+/* 通用间距工具 */
+.stack{display:flex;flex-direction:column;gap:var(--s3)}
+.stack-2{display:flex;flex-direction:column;gap:var(--s2)}
+.row{display:flex;align-items:center;gap:var(--s2)}
+.row-between{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.grow{flex:1;min-width:0}
+.wrap{flex-wrap:wrap}
+.mt2{margin-top:var(--s2)}.mt3{margin-top:var(--s3)}
+.mb2{margin-bottom:var(--s2)}

@@ -1,0 +1,100 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 只读权限就够：这些 job 不写仓库、不读 secrets。
+permissions:
+  contents: read
+
+jobs:
+  # 1) 纯逻辑断言：不装依赖、不起浏览器，一条命令跑完
+  unit:
+    name: 断言（861 条）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22' # run_tests.mjs 用 import.meta.url + spawnSync，18 也能跑，22 与本地一致
+
+      - name: 跑全部验收
+        run: node build/run_tests.mjs
+
+      # 敏感内容门禁：只拦凭据指纹，不拦药名 —— 降压/透析用药是常规药名，不是个人秘密。
+      # 绝不把要查的敏感串写进公开文件本身：旧版把口令哈希写在本文件里、又排除 .github，
+      # 门禁永远查不到自己（2026-12-10 泄漏，12-11 修复）。
+      # 64 位 hex = SHA-256 指纹：短口令的哈希公开即可离线秒级爆破，限流只挡在线猜。
+      # sk- 长串 = 常见 AI API Key 形态。两条都不依赖 secrets，fork 也生效。
+      - name: 敏感内容门禁（凭据指纹）
+        run: |
+          if grep -rInE '\b[0-9a-f]{64}\b|\bsk-[A-Za-z0-9_-]{20,}\b' \
+               --exclude-dir=.git --exclude-dir=node_modules . ; then
+            echo "::error::仓库里出现了凭据指纹（64 位 hex 哈希或 API Key），见上方匹配行"
+            exit 1
+          fi
+          echo "未发现凭据指纹"
+
+  # 2) 产物一致性：改了 app/ 却忘了重建 index.html，这里会红
+  #    这是本仓库最容易犯的错 —— 部署出去的是仓库里的产物，不是源码
+  build:
+    name: 产物是否最新
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12' # build_single.py 只用标准库
+
+      - name: 重新构建
+        run: python build/build_single.py
+
+      - name: 比对产物
+        run: |
+          if ! git diff --quiet -- index.html; then
+            echo "::error::index.html 与 app/ 源码不一致 —— 改了源码但没提交构建产物"
+            echo "本地修复：python build/build_single.py && git add index.html"
+            git diff --stat -- index.html
+            exit 1
+          fi
+          echo "产物与源码一致"
+
+  # 3) 静态检查：ESLint（未定义变量、死代码）。需要开发依赖，所以单独一个 job。
+  #    单位 job 仍然零依赖 —— 只想跑断言的人不需要 npm install。
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+
+      - run: npm ci
+      - run: npm run lint
+
+  # 4) 冒烟：真浏览器里「打开 → 录入 → 刷新还在」。
+  #    只有这一道能发现产物没重建、选择器写错、本机存储没落盘这类问题；
+  #    跑的是仓库里已提交的 index.html（它新不新由上面的 build job 保证）。
+  smoke:
+    name: 冒烟（真浏览器）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke
+      # UI 验收（用药页 / 费用双金额 / 透析费用卡 / 服药流水账 / 只记用药）：
+      # 跑的是仓库根 index.html，产物新不新由上面的 build job 保证。
+      - run: npm run test:ui

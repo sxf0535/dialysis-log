@@ -1,0 +1,10 @@
+{
+  "name": "bp-private",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "血压记录私密版：真实数据 + 访问口令 + 云端同步（云函数是 ESM：export onRequestGet / onRequestPost）",
+  "dependencies": {
+    "@edgeone/pages-blob": "^0.0.14"
+  }
+}

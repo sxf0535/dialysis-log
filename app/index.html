@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- ★ 2026-12-05：theme-color 原来写死 #FFFFFF，深色模式下地址栏/状态栏仍是白的。
+     拆成两条按系统主题切换。 -->
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2E2E2E" media="(prefers-color-scheme: dark)">
+<meta name="description" content="透析患者个人健康档案：血压记录 · 透析记录 · 验血记录。只记录与可视化，不做诊断。">
+<title>健康档案</title>
+<link rel="manifest" href="health.webmanifest">
+<!-- ★ 2026-12-05：iOS 加到主屏时没有 apple-touch-icon 会拿页面截图当图标 -->
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/print.css" media="print">
+</head>
+<body>
+<div id="app">
+
+  <!-- 离线状态条：不弹窗打断 -->
+  <div class="netbar" id="netbar" hidden></div>
+
+  <!-- 顶栏（与正文同容器宽度，布局铁律） -->
+  <div class="appbar-wrap">
+    <div class="shell">
+      <header class="appbar" id="appbar"></header>
+    </div>
+  </div>
+
+  <!-- 板块内分段 -->
+  <div class="seg-wrap" id="segments"></div>
+
+  <!-- 正文 -->
+  <main>
+    <div class="shell">
+      <div id="viewRoot"></div>
+      <footer class="page-foot" id="pageFoot"></footer>
+    </div>
+  </main>
+
+  <!-- 底部一级导航：外层唯一 shell 控宽，内部不再嵌套。
+       ★ 2026-12-07（二改）：AI 入口不再凸起，改成 .items 的第 3 格（2 + 1 + 2），
+         四颗 46px 的圆完全落在 60px 导航条内，不压正文、不挤两侧热区。
+         按钮 HTML 由 paintTabBar 生成 —— 路由切换会整块重建 .items，
+         留在 index.html 里会被冲掉。 -->
+  <div class="tabbar-wrap">
+    <div class="shell">
+      <nav class="tabbar" id="tabbar" aria-label="主导航"></nav>
+    </div>
+  </div>
+
+</div>
+
+<!-- 浮层 -->
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- AI 对话抽屉：内容由 views/ask.js 填充。
+     ★ 复用了 <dialog> 之外的普通 div —— 底部抽屉的动效、遮罩、Esc 由 openAsk/closeAsk 管，
+       比 <dialog> 的 top-layer 更好控制返回键（popstate）与 iOS 键盘抬升。 -->
+<div class="sheet sheet--full ask" id="askSheet" hidden>
+  <div class="grip" id="askGrip"></div>
+  <div class="ask-hd">
+    <div class="ask-title">问档案<span class="ask-who" id="askWho"></span></div>
+    <button type="button" class="btn sm ghost" id="askClose">收起</button>
+  </div>
+  <div class="ask-ctxbar" id="askCtxBar"></div>
+  <div class="ask-log" id="askLog" role="log" aria-live="polite"></div>
+  <div class="ask-quick" id="askQuick"></div>
+  <form class="ask-form" id="askForm">
+    <textarea id="askInput" rows="1" maxlength="500" placeholder="问一句…（如：这周涨水多吗）" enterkeyhint="send" spellcheck="false"></textarea>
+    <button type="submit" class="btn primary" id="askSend">发送</button>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 口令门：线上部署包零数据，验证口令后才从云端拉取。
+     ★ 2026-12-05 改：门**始终先显示**，有口令就后台拉云端，拉成功才撤门（看到的"闪一下"）。
+     拉不到云端（离线 / 口令失效）时，本机有数据才给「先看本机旧数据」出口，避免被锁死。 -->
+<div id="gate">
+  <div class="gatecard">
+    <div class="gt">健康档案</div>
+    <div class="gs">输入口令，从云端读取你的数据</div>
+    <input id="gateTok" type="password" inputmode="numeric" placeholder="口令" autocomplete="current-password">
+    <button type="button" class="btn primary big" id="gateGo">进 入</button>
+    <button type="button" class="btn ghost" id="gateLocal" hidden>先看这台设备上的旧数据（不含手机新录的）</button>
+    <div id="gateMsg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

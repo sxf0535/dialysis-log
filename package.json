@@ -1,0 +1,21 @@
+{
+  "name": "dialysis-log",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "健康档案 · Dialysis Log —— 开发期工具（lint / 冒烟测试）。应用本身零运行时依赖，双击 index.html 就能用。",
+  "license": "MIT",
+  "scripts": {
+    "test": "node build/run_tests.mjs",
+    "test:ui": "node build/verify_daily_meds.js && node build/verify_expense.js && node build/verify_expense_and_deps.js && node build/verify_hd_fee.js && node build/verify_bp_medfeed.js && node build/verify_bp_medonly.js && node build/verify_sheet_race.js && node build/verify_chart_dense.js && node build/verify_small_fixes.js && node build/verify_idh_entry.js",
+    "lint": "eslint .",
+    "smoke": "node build/smoke.mjs",
+    "check": "npm run test && npm run lint && npm run smoke"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}

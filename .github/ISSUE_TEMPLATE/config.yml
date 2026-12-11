@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 发现安全漏洞
+    url: https://github.com/sxf0535/dialysis-log/blob/main/SECURITY.md
+    about: 怎么私下报告、什么算漏洞、自建后端必须做的事
+  - name: 我不会用 / 怎么装到手机上
+    url: https://github.com/sxf0535/dialysis-log#%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B
+    about: README 的「快速开始」写了桌面双击、安卓传文件、iPhone 必须托管这三种情况
+  - name: 想自己搭一个带云端同步的
+    url: https://github.com/sxf0535/dialysis-log/blob/main/docs/self-host.md
+    about: 自建步骤与风险，含定时备份/日报两种做法
+  - name: 想改代码
+    url: https://github.com/sxf0535/dialysis-log/blob/main/docs/develop.md
+    about: 怎么跑起来、代码怎么分层、想改什么动哪个文件

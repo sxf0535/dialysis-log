@@ -1,0 +1,52 @@
+name: 功能建议
+description: 缺一个字段、想换个算法、想支持别的场景
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提之前先看一眼 [data-model.md](https://github.com/sxf0535/dialysis-log/blob/main/docs/data-model.md)。
+        有些东西是**故意**没做的（比如自动帮你判断该不该调干体重）——
+        这个程序只记录和计算，不给医疗建议。
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 属于哪一类
+      options:
+        - 记录的字段不够（要加一项要记的东西）
+        - 计算口径不对（达标率 / Kt/V / URR / 干体重）
+        - 界面与图表
+        - 数据管理（备份、导入导出、同步）
+        - 适用别的场景（腹透、非透析慢病）
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: scene
+    attributes:
+      label: 你实际遇到的场景
+      description: 不用先想解决方案，说清楚"什么时候、为什么现有做法不够"就够了。
+      placeholder: |
+        例：我们中心每月让我报一次这个月的透前平均血压，
+        现在只能一天一天点开看，没法直接给出月度均值。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望它变成什么样（可选）
+      description: 如果有想法就写，没有也行。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 先确认一件事
+      options:
+        - label: 这条建议不要求程序给出诊断或用药结论
+          required: true

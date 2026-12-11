@@ -1,0 +1,5 @@
+{
+  "installCommand": "echo \"static site: no dependencies to install\"",
+  "buildCommand": "echo \"no build step: index.html in the repo root is the artifact\"",
+  "outputDirectory": "/"
+}

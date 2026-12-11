@@ -1,0 +1,50 @@
+/* ============================================================
+   健康档案 · 打印样式（独立文件，media="print"）
+   给医生那一份永远不带皮肤：强制浅色、去交互壳、A4 边距。
+   ============================================================ */
+:root{
+  --paper:#fff; --surface:#fff; --surface-2:#f4f4f4;
+  --ink:#000; --ink-2:#222; --ink-3:#555;
+  --rule:#999; --rule-2:#ccc;
+  --accent:#000; --accent-h:#000; --accent-soft:#f0f0f0; --accent-line:#bbb;
+  --on-accent:#000; --scrim:transparent;
+  /* 打印不带皮肤：外框与颗粒一律清空，否则深色下打印会带雪花底 */
+  --nav:#fff; --nav-active:#fff; --grain:none; --grain2:none; --grain3:none;
+  --ok:#1a6b4a; --warn:#8a5a00; --bad:#a02a1c;
+  --ok-soft:#f0f0f0; --warn-soft:#f0f0f0; --bad-soft:#f0f0f0;
+  --shadow-float:none; --shadow-hair:none;
+}
+@page{ size:A4; margin:14mm 12mm; }
+
+.appbar-wrap,.tabbar-wrap,.seg-wrap,.netbar,.toast,.scrim,.sheet,.segmented,.skip-link,
+.btn,.numpad,.slots,.chips,.empty .ico{ display:none !important; }
+/* ★ 2026-12-05：录入卡（记一笔）打印时只剩标题和提示语 —— slots/numpad/btn 都被
+   上面的规则隐藏了，留个空壳在给医生的那一份里。整张卡直接不印。 */
+.card:has(.numpad){ display:none !important; }
+
+body{ background:#fff; font-size:11pt; }
+.shell{ max-width:none !important; padding:0 !important; }
+main{ padding:0 !important; }
+.card{ border:1px solid #999; border-radius:0; padding:8pt 0; margin-bottom:8pt; break-inside:avoid; background:#fff; }
+.card-hd h2{ font-size:12pt; }
+.tile{ border:1px solid #ccc; border-radius:0; background:#fff; }
+.range-row,.lrow{ break-inside:avoid; }
+.rangebar .band{ background:#eee !important; }
+table{ font-size:9.5pt; }
+thead th{ background:#f0f0f0 !important; }
+a{ color:inherit; text-decoration:none; }
+.page-foot{ border-top:1px solid #999; padding-top:4pt; font-size:8.5pt; }
+
+/* P5：图表打印保留（折线转灰阶可辨），交互控件隐藏 */
+.chart{ max-width:100%; }
+.chart .series{ stroke:#000 !important; }
+.chart .ml-post,.chart .s-dia{ stroke:#555 !important; }
+.chart .band{ fill:#eee !important; }
+.chart .ref-line{ stroke:#777 !important; }
+.chart .axis-text{ fill:#333 !important; }
+.chart .pt .hit{ display:none; }
+.legend,.readout{ font-size:9pt; color:#333; }
+.lab-top,.lab-acts,.mc-acts,.tl-row .btn,.chart-tools,.bell,.skip-link{ display:none !important; }
+.lab-item{ break-inside:avoid; }
+.dist-row,.dv-row,.tl-row{ break-inside:avoid; }
+h2,h3{ break-after:avoid; }

@@ -1,0 +1,48 @@
+MIT License
+
+Copyright (c) 2026 dialysis-log contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+
+医疗免责（补充条款，与上面的 MIT 条款同时适用 / Medical disclaimer,
+applies in addition to the MIT terms above）
+
+本软件（下称"本程序"）是个人记录与计算工具，不是医疗器械。
+
+1. 本程序未经过任何药品监督管理部门（包括但不限于中国 NMPA、美国 FDA）
+   的审批、认证或注册，不得用于疾病的诊断、治疗、监护或决策。
+2. 本程序不提供诊断意见、治疗方案、用药建议。程序内出现的所有目标值、
+   参考区间、趋势提示与派生指标，均为通用参考，不构成医嘱。
+3. 使用本程序不建立医患关系。任何与健康相关的决定，请咨询具备资质的
+   医疗专业人员。
+4. 使用者对数据的准确性负责。程序无法校验手工录入的数值是否正确。
+5. 数据存储于使用者自己的设备或使用者自建的服务器上。作者无法访问、
+   无法备份、也无法恢复这些数据。使用者应自行定期导出备份。
+6. 在适用法律允许的最大范围内，作者与贡献者不对因使用或无法使用本程序
+   而产生的任何直接或间接损害承担责任。
+
+THIS SOFTWARE IS NOT A MEDICAL DEVICE. IT IS PROVIDED FOR RECORD-KEEPING AND
+ARITHMETIC ONLY. IT DOES NOT PROVIDE DIAGNOSIS, TREATMENT ADVICE, OR
+PRESCRIPTION GUIDANCE. ALL TARGET RANGES AND REFERENCE LINES ARE GENERIC
+REFERENCES, NOT PHYSICIAN ORDERS. CONSULT A QUALIFIED CLINICIAN FOR ANY
+MEDICAL DECISION. THE AUTHORS HAVE NO ACCESS TO YOUR DATA AND CANNOT RECOVER
+IT; BACK IT UP YOURSELF.

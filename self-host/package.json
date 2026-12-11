@@ -1,0 +1,6 @@
+{
+  "name": "dialysis-log-self-host",
+  "private": true,
+  "type": "commonjs",
+  "description": "每日备份.js / 生成日报.js 是 CommonJS（require）。仓库根的 package.json 是 type: module，这里显式声明，免得 Node 把这两个脚本按 ESM 解析。"
+}

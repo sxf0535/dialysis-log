@@ -1,0 +1,50 @@
+# ---- 依赖 ----
+node_modules/
+
+# ---- 开发期工具的输出 ----
+test-results/
+playwright-report/
+# 验收脚本的临时目录（verify_demo / verify_local_mode / verify_onboard / make_demo）与基线快照
+build/.tmp*/
+build/_adequacy_baseline.json
+
+# ---- 构建/部署产物 ----
+dist/
+deploy/
+.edgeone/
+# 注意：本仓库的 edgeone.json 是公开的（只写构建命令，不含项目 ID / 密钥），
+# 所以不忽略。生产版的 edgeone.json 里带 projectId，那份在另一个仓库、那份要忽略。
+
+# ---- 凭证：绝不入库 ----
+.bp-token
+.cron-secret
+.env
+.env.*
+
+# ---- 本机数据与备份 ----
+_backup/
+data/
+化验单原件/
+查血记录/
+*.pdf
+*.jpg
+*.jpeg
+# 带内嵌档案的单文件产物（build_single.py --embed-data 的输出），绝不入库
+健康档案.html
+# 导出的健康数据（常见格式），绝不入库
+*.csv
+*.xlsx
+*.zip
+
+# ---- 内部文档（发布前不公开）----
+PLAN.md
+
+# ---- 编辑器 / 系统 ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ---- Python ----
+__pycache__/
+*.pyc

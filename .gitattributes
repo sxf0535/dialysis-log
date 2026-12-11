@@ -1,0 +1,10 @@
+# 统一换行：仓库里一律 LF。
+# 理由：源码里多处断言用正则逐行匹配（build/verify_*.mjs），
+# 若有人用 CRLF 提交，Linux CI 上个别 /pattern$/ 会错位。
+* text=auto eol=lf
+
+# 二进制，别让 git 试图规范化
+*.png binary
+*.jpg binary
+*.woff2 binary
+*.zip binary

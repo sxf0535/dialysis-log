@@ -1,0 +1,5 @@
+{
+  "name": "dialysis-log-build",
+  "private": true,
+  "description": "验收脚本的划界包：根 package.json 是 type:module，这里不带 type —— build/ 下的 .js 验收脚本按 CommonJS 跑（与 self-host 定时脚本同写法），.mjs 仍是显式 ESM。只给 verify_*.js 用，不进部署包。"
+}
