@@ -25,6 +25,7 @@ APP = ROOT / "app"
 
 # 模块依赖顺序（拓扑：被依赖者在前）
 MODULES = [
+    "js/variant.config.js",
     "js/schema.js",
     "js/calc.js",
     "js/bpReview.js",
@@ -169,7 +170,7 @@ def main():
     #  - 公共模块（schema/calc/store/router/components）在同一作用域，顶层声明彼此可见
     #  - 视图模块各自包 IIFE（四者都有同名 render/内部函数，同作用域会互相覆盖），
     #    只把 render 挂到 window.__ha，内部通过参数接收公共依赖
-    PUBLIC = ["js/schema.js", "js/calc.js", "js/bpReview.js", "js/aiCrypto.js", "js/store.js", "js/demoData.js", "js/router.js",
+    PUBLIC = ["js/variant.config.js", "js/schema.js", "js/calc.js", "js/bpReview.js", "js/aiCrypto.js", "js/store.js", "js/demoData.js", "js/router.js",
               "js/ui/components.js", "js/ui/chart.js", "js/metricsData.js", "js/metrics.js",
               "js/views/dialysisForm.js", "js/views/dialysisTrend.js", "js/views/dialysisFee.js", "js/views/summary.js", "js/views/feeEntry.js", "js/views/expense.js", "js/polish.js",
               # 引导条没有 render，是个纯辅助模块，必须留在共享作用域：
@@ -288,7 +289,9 @@ def main():
         raise SystemExit("JS 内含 </script>，需转义")
 
     out.parent.mkdir(parents=True, exist_ok=True)   # --out 指到子目录时也能写
-    out.write_text(html, encoding="utf-8")
+    # ★ newline="\n"：默认会把 \n 翻成 os.linesep（Windows 上是 CRLF），
+    #   产物在本地工作副本里反复变回 CRLF，git add 时又规范化回 LF。
+    out.write_text(html, encoding="utf-8", newline="\n")
     print("单文件已生成：%s（%.1f KB）%s" % (out, out.stat().st_size / 1024, "［内嵌数据］" if args.embed_data else ""))
 
 

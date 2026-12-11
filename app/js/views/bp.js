@@ -5,6 +5,7 @@
    ★ 所有统计走 calc，视图内不另写公式
    ============================================================ */
 import { store, cloud } from '../store.js';
+import { MED_NAMES, MED_DOSE_DEFAULT } from '../variant.config.js';
 import { BP_CTX, LIMITS, num, validateBp } from '../schema.js';
 import {
   gradeBp, fmt, dayKey, todayKey, addDays, mdLabel, mdLabelY, ts,
@@ -22,15 +23,7 @@ import { isDemo, clearDemo } from '../demoData.js';
 let pad = { slot: 'sys', sys: '', dia: '', hr: '' };
 /* 6 秒撤销窗口内连删的累积栈：toast 只有一个，撤销要能恢复全部（见 data-del/data-meddel） */
 let pendingUndo = [];
-/* 降压药快捷录入：示例药名 + 默认剂量。
-   ★ 开源版把原来的个人用药换成了通用示例。这些只是按钮候选，不是"应该吃的药"；
-     自己录过的药名会自动出现在列表里（见 medCustomList），所以第一次手输一次即可。 */
-const MED_NAMES = ['氨氯地平', '缬沙坦', '硝苯地平'];
-const MED_DOSE_DEFAULT = {
-  '氨氯地平': { num: '5', unit: 'mg', presets: ['5', '10'] },
-  '缬沙坦': { num: '80', unit: 'mg', presets: ['80', '160'] },
-  '硝苯地平': { num: '', unit: '粒', presets: [] }
-};
+/* 降压药录入：药名与默认剂量在 variant.config.js（两版各一份），这里是选中集合 + 每药剂量 */
 let medSel = [];            // 选中药名
 let medDose = {};           // 药名 → {num, unit}
 let medOther = '';          // 其他药自定义名
@@ -92,7 +85,7 @@ function renderToday(root) {
   const all = store.allBp();
   const todays = all.filter(b => dayKey(b.at) === today);
   /* 今日流水账：血压与服药按时间混排。
-     ★ 2026-12-05：原来服药挤成一行「另记服药：08:06 氨氯地平5mg、…」，
+     ★ 2026-12-05：原来服药挤成一行「另记服药：08:06 <药名><剂量>、…」，
      既看不出是哪次血压之后吃的，也改不了、删不了。现在跟血压一样一条一行。 */
   const medList = ((s.events || [])
     .filter(e => e.type === 'medTaken' && e.at && dayKey(e.at) === today))

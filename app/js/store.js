@@ -15,6 +15,7 @@
      5) 回推条件看"本地有云端没有的东西"，不是"血压条数更多"。
    ============================================================ */
 import { emptyArchive, emptySession, normalize, migrate, uid, SCHEMA, KIND, ARRAY_KEYS } from './schema.js';
+import { DEFAULT_BASE } from './variant.config.js';
 import { projectBp, ts, dayKey, decorateBpWindows } from './calc.js';
 import { toast } from './ui/components.js';
 import { aiSeal, aiOpen, aiCryptoAvailable } from './aiCrypto.js';
@@ -80,12 +81,6 @@ function writeLocal(s) {
 const TOKEN_KEY = 'healthArchive.token';
 const TOKEN_COOKIE = 'ha_access_token';
 const CLOUD_BASE_KEY = 'healthArchive.cloudBase';
-/* 默认云端地址：同域相对路径 /api/data。
-   ★ 开源版不内置任何作者的后端域名 —— 否则所有 fork 的默认配置都会指向同一个地方。
-   ★ 必须是 '/api/data' 而不是 ''：空串会被 fetch 解析成"当前页面地址"，
-     于是请求打到 index.html 上，永远拿不到档案（实测踩过）。
-   同域部署（页面和云函数在同一个项目里）零配置即可用；跨域部署在设置里填完整地址。 */
-const DEFAULT_BASE = '/api/data';
 /* AI 接入配置：独立 localStorage 键 —— ★ 绝不进 emptyArchive()/ARRAY_KEYS，
    否则会随档案上云、随导出备份流出（Key 泄露）。它只在当前浏览器里。
    （键名常量 AI_KEY 与读写实现见文件后部的 aiConfig。） */
@@ -1350,6 +1345,20 @@ export const store = {
   },
   /** 联网后补推离线期间积压的写入 */
   retryAutoPush() { if (dirty) scheduleAutoPush(); },
+  /** 手动立刻同步一次（设置页的「立即同步」）：把本机这一份推上云；
+   *  云端被别的设备改过就自动拉取合并再推。
+   *  ★ 2026-12-11：云端为空（刚部署 / 云端那份被删）时，自动链路不会推 ——
+   *    cloudPullMerge 遇到空档案直接返回，只有下一次录入才会把本机这份送上去。
+   *    这里不看 dirty，点了就推一次，给"本机有数据、云端是空的"一个出口。 */
+  async syncNow() {
+    if (!cloud.getToken()) return { ok: false, error: '本机模式：没有连云端' };
+    if (!navigator.onLine) return { ok: false, error: '当前离线，联网后再试' };
+    if (autoBusy) return { ok: false, error: '正在同步，稍等一下再点' };
+    dirty = true;
+    await runAutoPush();
+    return { ok: cloudState.status === 'synced', status: cloudState.status,
+      error: cloudState.error || '', note: cloudState.note || '' };
+  },
   /** 关页 / 切后台时立刻把挂起的推送发出去 */
   flushPush,
 

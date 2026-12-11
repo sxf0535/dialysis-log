@@ -13,6 +13,7 @@
      函数名带 ai 前缀，避免与 store/calc 的 num、md、at 这类短名相撞。
    ============================================================ */
 import { BP_CTX, LIMITS, EXPENSE_REASONS, validateBp } from './schema.js';
+import { MED_EX_TOOL } from './variant.config.js';
 
 const AIT_CTX_IDS = BP_CTX.map(x => x.id);
 const AIT_REASON_IDS = EXPENSE_REASONS.map(x => x.id);
@@ -105,7 +106,7 @@ export const AI_TOOLS = [
     type: 'function',
     function: {
       name: 'fill_med',
-      description: '当用户明确说出「吃了什么药」这件已经发生的事（如「刚吃了氨氯地平两粒」「早上吃了碳酸钙和骨化三醇」）时调用。只记用户说出口的药名和剂量，绝不自己补通用名、绝不推断剂量。用户只是在问「你能不能记药」「我吃了什么」而没有给出具体药名时，不要调用。',
+      description: `当用户明确说出「吃了什么药」这件已经发生的事（如「${MED_EX_TOOL[0]}」「${MED_EX_TOOL[1]}」）时调用。只记用户说出口的药名和剂量，绝不自己补通用名、绝不推断剂量。用户只是在问「你能不能记药」「我吃了什么」而没有给出具体药名时，不要调用。`,
       parameters: {
         type: 'object',
         properties: {
@@ -374,7 +375,7 @@ export function aiValidateTool(name, args, now = new Date()) {
     const date = aifYmd(args.date) || today;
     if (date > today) return { ok: false, msg: `日期 ${date} 在未来，没记。` };
     if (date < '2000-01-01') return { ok: false, msg: `日期 ${date} 太早，没记。` };
-    /* 兼容三种写法：{meds:[{name,dose}]} / {meds:['氨氯地平']} / {names:[...]} */
+    /* 兼容三种写法：{meds:[{name,dose}]} / {meds:['药名']} / {names:[...]} */
     const raw = Array.isArray(args.meds) ? args.meds
       : (Array.isArray(args.names) ? args.names : null);
     if (!raw) return { ok: false, msg: '没解析出药名，没记。' };

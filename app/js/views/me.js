@@ -2,6 +2,7 @@
    健康档案 · 我的（P0：数据与设置可用；总览/复诊摘要留结构）
    ============================================================ */
 import { store, aiConfig, aiLocal } from '../store.js';
+import { MED_EX_PHRASE } from '../variant.config.js';
 import { SHIFT, LIMITS } from '../schema.js';
 import { dayKey } from '../calc.js';
 import { renderTodayCard, renderVisitSummary, renderTimeline } from './summary.js';
@@ -196,6 +197,7 @@ function renderData(root) {
           <button type="button" class="btn grow" id="btnImport">从文件导入</button>
         </div>
         <input type="file" id="fileInput" accept="application/json,.json,.csv,.txt,text/plain,text/csv" hidden>
+        ${local ? '' : '<div class="row wrap"><button type="button" class="btn sm" id="btnSyncNow">立即同步</button></div>'}
         <div class="hint">${local
           ? '数据只存在这台设备的浏览器里，没有服务器副本。清理浏览器数据、换手机、卸载都会丢 —— 请定期导出，自己存网盘或 U 盘。导入会整份替换这台设备上的档案。'
           : '数据存在这台设备的浏览器里；输口令登录后自动双向同步（打开页面自动合并、改动自动上传，换设备输同一口令即可）。建议每月导出一次存网盘或 U 盘。导入只换本机，不会覆盖云端记录。'}</div>
@@ -452,6 +454,19 @@ function renderData(root) {
     renderData(root);
   };
   /* 本机模式下这张卡整块不渲染，元素不存在 —— 必须先判空，别让绑定把手滑的 null 抛出去 */
+  /* 立即同步：自动链路只在「有改动」或「打开页面」时跑；云端为空时需要一个手动出口 */
+  const syncNow = $('#btnSyncNow', root);
+  if (syncNow) syncNow.onclick = async () => {
+    syncNow.disabled = true;
+    try {
+      const r = await store.syncNow();
+      toast(r.ok ? ('已同步' + (r.note ? '：' + r.note : ''))
+        : ('同步没成功：' + (r.error || r.status || '未知原因')), { duration: r.ok ? 3000 : 6000 });
+    } finally {
+      syncNow.disabled = false;
+      renderData(root);
+    }
+  };
   const mbk = $('#btnMailBk', root);
   if (mbk) mbk.onclick = () => {
     const on = (store.getPrefs() || {}).mailBackup !== false;
@@ -708,7 +723,7 @@ function mkInner() {
   const list = aiLocal.get().aiMacro;
   const rows = list.map((it, i) => (i === mkEdit ? mkEditRow(it, i) : mkViewRow(it, i))).join('');
   const add = mkEdit === 'new' ? mkEditRow({ key: '', text: '' }, 'new') : '';
-  const empty = list.length ? '' : '<div class="mkempty">还没有。点下面加一条，比如触发词 <b>aa</b>，内容写「刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒」。</div>';
+  const empty = list.length ? '' : '<div class="mkempty">还没有。点下面加一条，比如触发词 <b>aa</b>，内容写「${MED_EX_PHRASE}」。</div>';
   return `<div class="card-hd"><h2>AI 快捷口令</h2><span class="sub">${list.length}/${AI_MACRO_MAX} 条</span></div>
     <div class="mklist">${empty}${rows}${add}</div>
     ${mkEdit === 'new' ? '' : '<button type="button" class="btn sm" data-mk="add">＋ 加一条</button>'}
@@ -731,7 +746,7 @@ function mkEditRow(it, i) {
     <input class="mkkey-in" id="mkKeyIn" type="text" value="${esc(it.key)}"
       placeholder="触发词，如 aa" maxlength="16" spellcheck="false" autocapitalize="off">
     <textarea class="mktx-in" id="mkTxIn" rows="2" maxlength="80"
-      placeholder="你平时打的那句话，如 刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒">${esc(it.text)}</textarea>
+      placeholder="你平时打的那句话，如 ${MED_EX_PHRASE}">${esc(it.text)}</textarea>
     <span class="mkacts">
       <button type="button" class="btn primary sm" data-mk="save" data-i="${i}">保存</button>
       <button type="button" class="lnk" data-mk="cancel">取消</button>

@@ -68,14 +68,14 @@ function amkSplitMed(seg) {
 }
 
 /**
- * 从「刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒」里解析出药清单。
+ * 从「刚吃了<药名><剂量>、<药名><剂量>」里解析出药清单。
  * @returns {Array<{name:string,dose:string}>|null} 解析不出返回 null
  */
 export function aiMacroMedParse(text) {
   let s = String(text || '').trim();
   if (!s) return null;
   const m = s.match(AMK_EAT_HEAD);
-  /* 没有动词前缀也可以（口令内容可能只写「氨氯地平100mg1粒」），
+  /* 没有动词前缀也可以（口令内容可能只写「<药名><剂量>」），
      但整句里必须出现「药/片/粒/mg」之一，否则不像服药。 */
   if (m) s = s.slice(m[0].length).trim();
   if (!s) return null;
