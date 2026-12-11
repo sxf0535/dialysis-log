@@ -1,9 +1,13 @@
 # 改动记录
 
-本项目还没有打版本标签（tag）。发布时把对应段落改成版本号与日期。
+版本号用 git tag 标记（`vX.Y.Z`），发版时把「未发布」段改成版本号与日期。
 分类沿用 Keep a Changelog 的写法：Added / Changed / Fixed / Security / Removed。
 
-## 未发布（已提交，未发版）
+## 未发布
+
+（暂无）
+
+## [1.0.0] - 2026-12-11
 
 ### Added
 
