@@ -100,8 +100,9 @@ EdgeOne 约定：`cloud-functions/api/*.js` 会挂到 `/api/*`。
 ```
 cloud-functions/
 ├── api/
-│   └── data.js          → /api/data
-└── package.json         → 依赖 @edgeone/pages-blob
+│   ├── data.js            → /api/data（必需）
+│   └── health-backup.js   → /api/health-backup（可选：每天把档案发到邮箱，见第七节）
+└── package.json           → 依赖 @edgeone/pages-blob
 ```
 
 `data.js` 顶部的 `STORE_NAME = "bp-records"` **建议改成你自己的名字**。
@@ -185,7 +186,7 @@ curl -H "x-bp-token: 你的口令" https://你的域名/api/data?health=1
 
 ---
 
-## 五、三个容易踩的坑
+## 五、几个容易踩的坑
 
 ### 1. 口令强度
 
@@ -212,6 +213,22 @@ EdgeOne 的运行时环境变量在部署时注入，改完不重新部署 = 没
 （比如一个不存在的地址），不要指向生产档案。
 
 ---
+
+### 4. 别把带云端的版本部署在共享域名上
+
+口令存在浏览器的 Cookie 里（`path=/`、明文、有效期一年），会**随每一个请求发给这个域名**。
+所以别把云端版放在 `xxx.github.io` 这类共享域名上，也别和别的应用共用一个域名 ——
+托管方和同域的其它应用都会收到你的口令。纯本机模式（不填口令）没有这个问题。
+
+### 5. 别用 `?token=` 书签
+
+页面支持在地址里带 `?token=你的口令` 免输口令（给套壳 App 用），读完会从地址栏抹掉。
+但**第一次打开时它已经进了那次 HTML 请求的 URL** —— CDN 与访问日志里会留下口令。
+
+- 同域部署：能用（之后前端改用请求头发口令），但不建议。
+- 跨域部署：还要在服务端开 `ALLOW_QUERY_TOKEN=1` 才会认。
+
+要免输口令就正常输一次：口令会存在 Cookie / localStorage 里，之后打开不再问。
 
 ## 六、不想用 EdgeOne
 
@@ -259,7 +276,38 @@ cloud.pushBeacon(...)   // 关页兜底推送
 
 ---
 
-## 七、定时备份与日报（不用云函数也能做）
+## 七、定时备份与日报（云端或本机两条路）
+
+### 云端版：让云函数每天发一封备份邮件
+
+`self-host/cloud-functions/api/health-backup.js`（可选，和 `data.js` 放一起）会读云端档案
+**连同全部 AI 解读**，打包成一个 JSON 附件发到你邮箱 —— 这封邮件能独立恢复全部数据。
+
+1. 把它复制到项目的 `cloud-functions/api/`（和 `data.js` 同目录）
+2. 在 EdgeOne 控制台 → 项目 → 设置 → 环境变量里加：
+
+| 变量名 | 值 |
+|---|---|
+| `CRON_SECRET` | 必填，一串随机串；定时任务与手动触发都要带它 |
+| `BP_SMTP_USER` | 发件邮箱 |
+| `BP_SMTP_PASS` | 授权码（QQ 邮箱是授权码，不是登录密码） |
+| `BP_MAIL_TO` | 收件邮箱，多个用逗号分隔；不填就发给 `BP_SMTP_USER` 自己 |
+| `BP_SMTP_HOST` | 可选，默认 `smtp.qq.com` |
+| `BP_SMTP_PORT` | 可选，默认 `465`（隐式 TLS） |
+| `BP_MAIL_MAX_BYTES` | 可选，附件体积上限，默认 20 MB |
+
+3. 配定时：**仓库自带的 `edgeone.json` 里没有 `schedules`**，要自己在平台控制台
+   （或往 `edgeone.json` 里）加一条每天触发 `POST /api/health-backup` 的定时任务。
+4. 手动验证一次（用请求头，别把密钥放进查询参数 —— 查询参数会进访问日志）：
+
+```bash
+curl -X POST https://你的域名/api/health-backup \
+  -H "x-cron-secret: 你的CRON_SECRET"
+```
+
+页面「我的 · 数据与设置 → 邮件备份」关掉后当天不再发信，数据与同步都不受影响。
+**这封邮件的附件是完整病历**，邮箱本身要设好密码与二次验证。
+
 
 `self-host/` 下还有两个脚本，给"不想配云函数、只想在自己电脑上定时跑"的人：
 

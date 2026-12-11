@@ -39,6 +39,80 @@ jobs:
           fi
           echo "未发现凭据指纹"
 
+      # 档案 JSON 门禁：导出的病历、邮件备份附件绝不该进仓库。
+      # 只扫已跟踪的 .json（测试夹具都在 .js 里，不会误报）；demo/demo-data.json 是唯一例外。
+      # 按内容查，不靠文件名 —— 导出文件叫什么的都有。
+      - name: 档案 JSON 门禁（病历与备份附件）
+        run: |
+          hits=$(git ls-files -z '*.json' | xargs -0 grep -lE '"kind"[[:space:]]*:[[:space:]]*"dialysis-health-archive"|"format"[[:space:]]*:[[:space:]]*"health-archive-backup/v1"' 2>/dev/null | grep -v '^demo/demo-data.json
+
+  # 2) 产物一致性：改了 app/ 却忘了重建 index.html，这里会红
+  #    这是本仓库最容易犯的错 —— 部署出去的是仓库里的产物，不是源码
+  build:
+    name: 产物是否最新
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12' # build_single.py 只用标准库
+
+      - name: 重新构建
+        run: python build/build_single.py
+
+      - name: 比对产物
+        run: |
+          if ! git diff --quiet -- index.html; then
+            echo "::error::index.html 与 app/ 源码不一致 —— 改了源码但没提交构建产物"
+            echo "本地修复：python build/build_single.py && git add index.html"
+            git diff --stat -- index.html
+            exit 1
+          fi
+          echo "产物与源码一致"
+
+  # 3) 静态检查：ESLint（未定义变量、死代码）。需要开发依赖，所以单独一个 job。
+  #    单位 job 仍然零依赖 —— 只想跑断言的人不需要 npm install。
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+
+      - run: npm ci
+      - run: npm run lint
+
+  # 4) 冒烟：真浏览器里「打开 → 录入 → 刷新还在」。
+  #    只有这一道能发现产物没重建、选择器写错、本机存储没落盘这类问题；
+  #    跑的是仓库里已提交的 index.html（它新不新由上面的 build job 保证）。
+  smoke:
+    name: 冒烟（真浏览器）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke
+      # UI 验收（用药页 / 费用双金额 / 透析费用卡 / 服药流水账 / 只记用药）：
+      # 跑的是仓库根 index.html，产物新不新由上面的 build job 保证。
+      - run: npm run test:ui
+ || true)
+          if [ -n "$hits" ]; then
+            echo "::error::仓库里出现了档案 JSON（导出的病历或备份附件）："
+            echo "$hits"
+            exit 1
+          fi
+          echo "未发现档案 JSON"
+
   # 2) 产物一致性：改了 app/ 却忘了重建 index.html，这里会红
   #    这是本仓库最容易犯的错 —— 部署出去的是仓库里的产物，不是源码
   build:

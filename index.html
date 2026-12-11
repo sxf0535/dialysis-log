@@ -1457,6 +1457,46 @@ h2,h3{ break-after:avoid; }
 (function(){
 "use strict";
 window.__ha = {};
+/* ==== js/variant.config.js ==== */
+/* ============================================================开源版
+   变体配置 · 开源版
+   ------------------------------------------------------------
+   ★ 两版唯一允许「整文件不同」的模块：自用版与开源版各放一份，其余源码保持同构；
+     同步时本文件按「专属」处理（整文件不参与互相同步），其余文件按整文件同步。
+   ★ 只放「这份档案是谁的」：默认后端地址、血压页快捷药名、AI 提示词与占位文案里的
+     示例药名。改这里不用动任何视图。
+   ★ 不放算法、阈值、字段结构 —— 那些两版必须一致，放进来就会漂移。
+   ============================================================ */
+
+/** 变体标识：只用于自检与日志，不参与任何逻辑分支。 */
+const VARIANT = 'oss';
+
+/* 默认云端地址：同域相对路径 /api/data。
+   ★ 开源版不内置任何作者的后端域名 —— 否则所有 fork 的默认配置都会指向同一个地方。
+   ★ 必须是 '/api/data' 而不是 ''：空串会被 fetch 解析成"当前页面地址"，
+     于是请求打到 index.html 上，永远拿不到档案（实测踩过）。
+   同域部署（页面和云函数在同一个项目里）零配置即可用；跨域部署在设置里填完整地址。 */
+const DEFAULT_BASE = '/api/data';
+
+/** 血压页「服药」快捷 chips 的药名，顺序即显示顺序。
+    ★ 开源版把原来的个人用药换成了通用示例。这些只是按钮候选，不是"应该吃的药"；
+      自己录过的药名会自动出现在列表里（见 bp.js 的 medCustomList），第一次手输一次即可。 */
+const MED_NAMES = ['氨氯地平', '缬沙坦', '硝苯地平'];
+
+/** 每个 chip 的默认剂量与常用规格（点一下就填，不用手打）。 */
+const MED_DOSE_DEFAULT = {
+  '氨氯地平': { num: '5', unit: 'mg', presets: ['5', '10'] },
+  '缬沙坦': { num: '80', unit: 'mg', presets: ['80', '160'] },
+  '硝苯地平': { num: '', unit: '粒', presets: [] }
+};
+
+/** AI 口令表与输入框里的示例整句（让占位文案看起来像自己平时打的字）。 */
+const MED_EX_PHRASE = '刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒';
+
+/** fill_med 工具描述里的两个示例（给模型看的，写的是通用示例药名）。 */
+const MED_EX_TOOL = ['刚吃了氨氯地平两粒', '早上吃了碳酸钙和骨化三醇'];
+
+
 /* ==== js/schema.js ==== */
 /* ============================================================
    健康档案 · schema：结构定义、默认值、校验、版本
@@ -3744,6 +3784,7 @@ async function aiOpen(box, passphrase) {
 
 
 
+
 const KEY = 'healthArchive.v2';
 const META = 'healthArchive.meta.v2';
 
@@ -3805,12 +3846,6 @@ function writeLocal(s) {
 const TOKEN_KEY = 'healthArchive.token';
 const TOKEN_COOKIE = 'ha_access_token';
 const CLOUD_BASE_KEY = 'healthArchive.cloudBase';
-/* 默认云端地址：同域相对路径 /api/data。
-   ★ 开源版不内置任何作者的后端域名 —— 否则所有 fork 的默认配置都会指向同一个地方。
-   ★ 必须是 '/api/data' 而不是 ''：空串会被 fetch 解析成"当前页面地址"，
-     于是请求打到 index.html 上，永远拿不到档案（实测踩过）。
-   同域部署（页面和云函数在同一个项目里）零配置即可用；跨域部署在设置里填完整地址。 */
-const DEFAULT_BASE = '/api/data';
 /* AI 接入配置：独立 localStorage 键 —— ★ 绝不进 emptyArchive()/ARRAY_KEYS，
    否则会随档案上云、随导出备份流出（Key 泄露）。它只在当前浏览器里。
    （键名常量 AI_KEY 与读写实现见文件后部的 aiConfig。） */
@@ -5073,6 +5108,20 @@ const store = {
   },
   /** 联网后补推离线期间积压的写入 */
   retryAutoPush() { if (dirty) scheduleAutoPush(); },
+  /** 手动立刻同步一次（设置页的「立即同步」）：把本机这一份推上云；
+   *  云端被别的设备改过就自动拉取合并再推。
+   *  ★ 2026-12-11：云端为空（刚部署 / 云端那份被删）时，自动链路不会推 ——
+   *    cloudPullMerge 遇到空档案直接返回，只有下一次录入才会把本机这份送上去。
+   *    这里不看 dirty，点了就推一次，给"本机有数据、云端是空的"一个出口。 */
+  async syncNow() {
+    if (!cloud.getToken()) return { ok: false, error: '本机模式：没有连云端' };
+    if (!navigator.onLine) return { ok: false, error: '当前离线，联网后再试' };
+    if (autoBusy) return { ok: false, error: '正在同步，稍等一下再点' };
+    dirty = true;
+    await runAutoPush();
+    return { ok: cloudState.status === 'synced', status: cloudState.status,
+      error: cloudState.error || '', note: cloudState.note || '' };
+  },
   /** 关页 / 切后台时立刻把挂起的推送发出去 */
   flushPush,
 
@@ -7039,6 +7088,7 @@ function aiFillClear() {
      函数名带 ai 前缀，避免与 store/calc 的 num、md、at 这类短名相撞。
    ============================================================ */
 
+
 const AIT_CTX_IDS = BP_CTX.map(x => x.id);
 const AIT_REASON_IDS = EXPENSE_REASONS.map(x => x.id);
 const AIT_REASON_NAME = Object.fromEntries(EXPENSE_REASONS.map(x => [x.id, x.name]));
@@ -7130,7 +7180,7 @@ const AI_TOOLS = [
     type: 'function',
     function: {
       name: 'fill_med',
-      description: '当用户明确说出「吃了什么药」这件已经发生的事（如「刚吃了氨氯地平两粒」「早上吃了碳酸钙和骨化三醇」）时调用。只记用户说出口的药名和剂量，绝不自己补通用名、绝不推断剂量。用户只是在问「你能不能记药」「我吃了什么」而没有给出具体药名时，不要调用。',
+      description: `当用户明确说出「吃了什么药」这件已经发生的事（如「${MED_EX_TOOL[0]}」「${MED_EX_TOOL[1]}」）时调用。只记用户说出口的药名和剂量，绝不自己补通用名、绝不推断剂量。用户只是在问「你能不能记药」「我吃了什么」而没有给出具体药名时，不要调用。`,
       parameters: {
         type: 'object',
         properties: {
@@ -7398,7 +7448,7 @@ function aiValidateTool(name, args, now = new Date()) {
     const date = aifYmd(args.date) || today;
     if (date > today) return { ok: false, msg: `日期 ${date} 在未来，没记。` };
     if (date < '2000-01-01') return { ok: false, msg: `日期 ${date} 太早，没记。` };
-    /* 兼容三种写法：{meds:[{name,dose}]} / {meds:['氨氯地平']} / {names:[...]} */
+    /* 兼容三种写法：{meds:[{name,dose}]} / {meds:['药名']} / {names:[...]} */
     const raw = Array.isArray(args.meds) ? args.meds
       : (Array.isArray(args.names) ? args.names : null);
     if (!raw) return { ok: false, msg: '没解析出药名，没记。' };
@@ -7807,14 +7857,14 @@ function amkSplitMed(seg) {
 }
 
 /**
- * 从「刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒」里解析出药清单。
+ * 从「刚吃了<药名><剂量>、<药名><剂量>」里解析出药清单。
  * @returns {Array<{name:string,dose:string}>|null} 解析不出返回 null
  */
 function aiMacroMedParse(text) {
   let s = String(text || '').trim();
   if (!s) return null;
   const m = s.match(AMK_EAT_HEAD);
-  /* 没有动词前缀也可以（口令内容可能只写「氨氯地平100mg1粒」），
+  /* 没有动词前缀也可以（口令内容可能只写「<药名><剂量>」），
      但整句里必须出现「药/片/粒/mg」之一，否则不像服药。 */
   if (m) s = s.slice(m[0].length).trim();
   if (!s) return null;
@@ -9494,18 +9544,11 @@ window.__ha.dailyMedsView = { render: render };
 
 
 
+
 let pad = { slot: 'sys', sys: '', dia: '', hr: '' };
 /* 6 秒撤销窗口内连删的累积栈：toast 只有一个，撤销要能恢复全部（见 data-del/data-meddel） */
 let pendingUndo = [];
-/* 降压药快捷录入：示例药名 + 默认剂量。
-   ★ 开源版把原来的个人用药换成了通用示例。这些只是按钮候选，不是"应该吃的药"；
-     自己录过的药名会自动出现在列表里（见 medCustomList），所以第一次手输一次即可。 */
-const MED_NAMES = ['氨氯地平', '缬沙坦', '硝苯地平'];
-const MED_DOSE_DEFAULT = {
-  '氨氯地平': { num: '5', unit: 'mg', presets: ['5', '10'] },
-  '缬沙坦': { num: '80', unit: 'mg', presets: ['80', '160'] },
-  '硝苯地平': { num: '', unit: '粒', presets: [] }
-};
+/* 降压药录入：药名与默认剂量在 variant.config.js（两版各一份），这里是选中集合 + 每药剂量 */
 let medSel = [];            // 选中药名
 let medDose = {};           // 药名 → {num, unit}
 let medOther = '';          // 其他药自定义名
@@ -9566,7 +9609,7 @@ function renderToday(root) {
   const all = store.allBp();
   const todays = all.filter(b => dayKey(b.at) === today);
   /* 今日流水账：血压与服药按时间混排。
-     ★ 2026-12-05：原来服药挤成一行「另记服药：08:06 氨氯地平5mg、…」，
+     ★ 2026-12-05：原来服药挤成一行「另记服药：08:06 <药名><剂量>、…」，
      既看不出是哪次血压之后吃的，也改不了、删不了。现在跟血压一样一条一行。 */
   const medList = ((s.events || [])
     .filter(e => e.type === 'medTaken' && e.at && dayKey(e.at) === today))
@@ -10787,7 +10830,10 @@ window.__ha.bpView = { render: render };
    ★ 日期 = 当前看的这一天（sessionUI.date），翻到昨天就记到昨天；草稿按日期
      隔离，翻天不串台。保存后清空这一天草稿、重绘整个「本次」页。
    ★ 保留「这天已记」只读列表：一次透析常有多笔（血滤费+药费），一眼看出记过没。
-   ★ feeTemplates 字段与 store 接口保留不物理删（兼容老数据），只是 UI 不再用。
+   ★ feeTemplates（固定费用模板）在本版已整体移除：schema 不声明该数组、ARRAY_KEYS 不含它、
+     store 无对应增删方法，UI 更不再用。老档案里若还带这个字段，normalize() 的
+     Object.assign(base, raw) 会让它原样留在档案里（不参与合并的数组规则、界面不显示、
+     仍随导出与上云）—— 导入老备份不报错，但那些模板在本版没有入口。
    ★ 具名导入 → 构建时进 MODULES + PUBLIC；顶层名带 hf / fee 前缀，避开共享作用域撞名。
    ============================================================ */
 
@@ -14686,6 +14732,7 @@ function renderData(root) {
           <button type="button" class="btn grow" id="btnImport">从文件导入</button>
         </div>
         <input type="file" id="fileInput" accept="application/json,.json,.csv,.txt,text/plain,text/csv" hidden>
+        ${local ? '' : '<div class="row wrap"><button type="button" class="btn sm" id="btnSyncNow">立即同步</button></div>'}
         <div class="hint">${local
           ? '数据只存在这台设备的浏览器里，没有服务器副本。清理浏览器数据、换手机、卸载都会丢 —— 请定期导出，自己存网盘或 U 盘。导入会整份替换这台设备上的档案。'
           : '数据存在这台设备的浏览器里；输口令登录后自动双向同步（打开页面自动合并、改动自动上传，换设备输同一口令即可）。建议每月导出一次存网盘或 U 盘。导入只换本机，不会覆盖云端记录。'}</div>
@@ -14942,6 +14989,19 @@ function renderData(root) {
     renderData(root);
   };
   /* 本机模式下这张卡整块不渲染，元素不存在 —— 必须先判空，别让绑定把手滑的 null 抛出去 */
+  /* 立即同步：自动链路只在「有改动」或「打开页面」时跑；云端为空时需要一个手动出口 */
+  const syncNow = $('#btnSyncNow', root);
+  if (syncNow) syncNow.onclick = async () => {
+    syncNow.disabled = true;
+    try {
+      const r = await store.syncNow();
+      toast(r.ok ? ('已同步' + (r.note ? '：' + r.note : ''))
+        : ('同步没成功：' + (r.error || r.status || '未知原因')), { duration: r.ok ? 3000 : 6000 });
+    } finally {
+      syncNow.disabled = false;
+      renderData(root);
+    }
+  };
   const mbk = $('#btnMailBk', root);
   if (mbk) mbk.onclick = () => {
     const on = (store.getPrefs() || {}).mailBackup !== false;
@@ -15198,7 +15258,7 @@ function mkInner() {
   const list = aiLocal.get().aiMacro;
   const rows = list.map((it, i) => (i === mkEdit ? mkEditRow(it, i) : mkViewRow(it, i))).join('');
   const add = mkEdit === 'new' ? mkEditRow({ key: '', text: '' }, 'new') : '';
-  const empty = list.length ? '' : '<div class="mkempty">还没有。点下面加一条，比如触发词 <b>aa</b>，内容写「刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒」。</div>';
+  const empty = list.length ? '' : '<div class="mkempty">还没有。点下面加一条，比如触发词 <b>aa</b>，内容写「${MED_EX_PHRASE}」。</div>';
   return `<div class="card-hd"><h2>AI 快捷口令</h2><span class="sub">${list.length}/${AI_MACRO_MAX} 条</span></div>
     <div class="mklist">${empty}${rows}${add}</div>
     ${mkEdit === 'new' ? '' : '<button type="button" class="btn sm" data-mk="add">＋ 加一条</button>'}
@@ -15221,7 +15281,7 @@ function mkEditRow(it, i) {
     <input class="mkkey-in" id="mkKeyIn" type="text" value="${esc(it.key)}"
       placeholder="触发词，如 aa" maxlength="16" spellcheck="false" autocapitalize="off">
     <textarea class="mktx-in" id="mkTxIn" rows="2" maxlength="80"
-      placeholder="你平时打的那句话，如 刚吃了氨氯地平100mg1粒、缬沙坦10mg1粒">${esc(it.text)}</textarea>
+      placeholder="你平时打的那句话，如 ${MED_EX_PHRASE}">${esc(it.text)}</textarea>
     <span class="mkacts">
       <button type="button" class="btn primary sm" data-mk="save" data-i="${i}">保存</button>
       <button type="button" class="lnk" data-mk="cancel">取消</button>

@@ -103,7 +103,7 @@ if (!TOKEN) {
 
   if (!doc.archive) {
     console.log('[1/2] 云端拉取 ⚠️ 返回 ok=true 但 archive 为空');
-    console.log('🔴 云端没有健康档案数据 —— 这不正常（旧站迁移过 44 条血压），必须人工检查。');
+    console.log('🔴 云端没有健康档案数据 —— 如果你确实在用云端，这不正常，必须人工检查。');
     process.exit(3);
   }
 

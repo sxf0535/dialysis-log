@@ -57,6 +57,8 @@ grep -n "from ['\"]\." index.html
 
 ```
 app/js/
+├── variant.config.js  变体配置：默认后端地址 / 血压页快捷药名 / AI 示例药名
+│                    ← 两版唯一允许整文件不同的模块，其余源码保持同构
 ├── schema.js        档案的结构、默认值、校验、schema 版本号   ← 纯数据，不碰 DOM
 ├── calc.js          所有派生量（达标率、Kt/V、URR、趋势…）    ← 纯函数，不读不写存储
 ├── metricsData.js   77 项化验指标的定义（名称/单位/目标区间/方向）

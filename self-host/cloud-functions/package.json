@@ -1,9 +1,9 @@
 {
-  "name": "bp-private",
+  "name": "dialysis-log-cloud-functions",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "血压记录私密版：真实数据 + 访问口令 + 云端同步（云函数是 ESM：export onRequestGet / onRequestPost）",
+  "description": "健康档案 · Dialysis Log 的云同步云函数（EdgeOne Makers，ESM：export onRequestGet / onRequestPost）",
   "dependencies": {
     "@edgeone/pages-blob": "^0.0.14"
   }

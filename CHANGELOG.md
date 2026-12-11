@@ -27,6 +27,25 @@
 - 示例数据快照与生成器的一致性纳入验收：`verify_demo.mjs` 按快照里记的基准日（`_today`）重新生成并逐字段比对；
   `make_demo.mjs` 支持 `--today` 固定基准日；快照已按原基准日重新生成
 
+- 「立即同步」按钮（云端模式 · 备份与云端恢复）与 `store.syncNow()`：自动链路只在「有改动」或「打开页面」时跑，
+  云端为空（刚部署 / 云端那份被删）时本机数据不会自动上云 —— 现在点一下就推，冲突时照样自动合并再推
+
+### Changed
+
+- 变体配置抽成 `app/js/variant.config.js`：默认后端地址、血压页快捷药名、AI 提示词与占位文案里的示例药名
+  都搬到这里。它是两版唯一允许整文件不同的模块，其余源码保持同构（同步时按整文件处理）；
+  `build_single.py` 的 MODULES / PUBLIC 已登记，漏登记会被构建的防呆检查直接拦下
+- `data.js` 文件头改写：只描述当前真实存在的四个接口（`?health=1` / `?ai_report=` / `health_put` / `ai_report_put`）
+
+### Removed
+
+- `self-host/cloud-functions/api/data.js` 删掉约 1100 行死代码：内联的 `bp-analyze`（约 860 行）、
+  旧站的 `data/bp.json` / `data/med.json` / `data/labs.json` 三个 key、
+  `add` / `del` / `replace` / `report` / `backup` / `labs_put` 六个写动作，
+  以及 `?report=` / `?reports` / `?labs` 三个读分支。
+  前端与两个定时脚本只用 `?health=1` / `?ai_report=` / `health_put` / `ai_report_put`，
+  删掉后接口面只剩这四个（文件 1598 行 → 465 行；`verify_cloud_data.mjs` 27 条断言全过）
+
 ### Fixed
 
 - 撤销删除服药事件补打新时间戳（与撤销血压同构）：删除已上云而撤销推送失败时，
@@ -101,6 +120,12 @@
   药名不在拦截范围：降压/透析用药是常规药名，不是个人秘密
 - `SECURITY.md` 如实记录泄漏窗口（12-10 ~ 12-11）与处置时间线：仓库已私有化、
   将新建干净历史仓库、生产口令按已泄漏处置须轮换
+
+- 没带口令的请求不再读存储：`?token=` 缺失时直接 401，提到限流闸门（`authGate`，要读一次 Blob）之前。
+  扫描器的无口令洪泛原本每个请求都会白读一次存储；语义不变 —— 带了口令的请求照样先判锁再验口令
+- `.gitignore` 补上常见命名的导出档案（`*导出*.json` / `*备份*.json` / `health-*.json`），
+  CI 新增「档案 JSON 门禁」：按内容查已跟踪的 `.json` 里有没有 `dialysis-health-archive` / `health-archive-backup/v1`，
+  命名再怪也拦得住（`demo/demo-data.json` 是唯一例外）
 
 ## 2026-12-10
 
