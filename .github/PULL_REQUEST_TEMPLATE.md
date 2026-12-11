@@ -12,7 +12,7 @@
 自检
 -----
 
-- [ ] `node build/run_tests.mjs` 全绿（当前 840 条）
+- [ ] `node build/run_tests.mjs` 全绿
 - [ ] 装了开发依赖的话：`npm run lint` 与 `npm run smoke` 也全绿
 - [ ] 改了 `app/` 就重建了产物：`python build/build_single.py`，并把 `index.html` 一起提交
 - [ ] 新增/修改了计算口径的话，同步改了 `build/verify_*.mjs` 里的手算期望值
