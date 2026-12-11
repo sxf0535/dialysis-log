@@ -41,7 +41,6 @@ MODULES = [
     "js/aiQuery.js",
     "js/aiMacro.js",
     "js/aiMemory.js",
-    "js/aiReportCheck.js",
     "js/ui/components.js",
     "js/ui/chart.js",
     "js/views/feeEntry.js",
@@ -180,7 +179,7 @@ def main():
               # 都要被 ask.js 直接调用（构建时 import 会被剥掉，靠同一作用域见到彼此）；
               # ask.js 自己整段包了 IIFE 并挂 window.HA_ASK，不会被当成"视图模块"要求 render
               "js/askContext.js", "js/aiFill.js", "js/aiTools.js", "js/aiQuery.js",
-              "js/aiMacro.js", "js/aiMemory.js", "js/aiReportCheck.js", "js/views/ask.js"]
+              "js/aiMacro.js", "js/aiMemory.js", "js/views/ask.js"]
     NS_KEYS = {"js/views/bp.js": "bpView", "js/views/dialysis.js": "dialysisView",
                "js/views/labs.js": "labsView", "js/views/me.js": "meView",
                "js/views/dailyMeds.js": "dailyMedsView"}

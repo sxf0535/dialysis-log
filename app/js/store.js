@@ -191,28 +191,6 @@ export const cloud = {
     } catch (e) { return false; }
   },
 
-  /** 拉某一天的 AI 解读（只读）。
-   *  与病历完全分开的后端 key（data/ai-report-<day>.json），所以这里也不碰 archive。
-   *  返回 { ok:true, text, model, savedAt } / { ok:false, error } —— 没有那天就是 text:''，
-   *  不是错误：还没到生成时间本来就该空着。 */
-  async getAiReport(day) {
-    /* ★ 本机模式直接短路：AI 解读本来就存在云端（data/ai-report-<day>.json），
-       本机没有这个仓库，发请求只是白等一次超时。 */
-    if (isLocalMode()) return noCloud();
-    const token = this.getToken();
-    if (!token) return noCloud();
-    if (!navigator.onLine) return { ok: false, error: '当前离线', offline: true };
-    try {
-      const { url, headers } = authParts(this.getBase(), token, '?ai_report=' + encodeURIComponent(day));
-      const r = await fetch(url, { cache: 'no-store', headers });
-      if (r.status === 401) return { ok: false, error: '口令不正确', badToken: true };
-      if (!r.ok) return { ok: false, error: 'HTTP ' + r.status };
-      return await r.json();
-    } catch (e) {
-      return { ok: false, error: String((e && e.message) || e) };
-    }
-  },
-
   /** 拉取云端档案。返回 {ok, savedAt, archive} 或 {ok:false, error} */
   async pull() {
     if (isLocalMode()) return noCloud();

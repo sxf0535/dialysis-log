@@ -4,10 +4,9 @@
  * 由 edgeone.json 的 schedules 定时触发（POST /api/health-backup）。
  * 不存 Blob，唯一落地就是邮件附件 —— 所以这封邮件必须能独立恢复全部数据。
  *
- * 🔴 备份范围的两个坑：
- *    1. data/health-v2.json 只有档案正文（bp/sessions/labs/meds…）
- *    2. AI 解读**不在**档案里，是独立的 data/ai-report-<日期>.json
- *       只发 1 会丢掉全部解读，恢复后站点上所有日报都是空的。
+ * 🔴 备份范围：data/health-v2.json 的档案正文（bp/sessions/labs/meds…）。
+ *    附件顶层直接摊开档案（见「打包」），是一份可直接导入的完整档案。
+ *    （AI 日报功能已下线，备份不再包含 aiReports。）
  *
  * 🔴 为什么手写 SMTP 不用 nodemailer：
  *    EdgeOne 部署时是否安装 package.json 依赖未经验证。手写只依赖 node:tls，
@@ -29,7 +28,6 @@ import tls from "node:tls";
 
 const STORE_NAME = "bp-records";
 const KEY_HEALTH = "data/health-v2.json";
-const AI_REPORT_PREFIX = "data/ai-report-";
 
 /** 常量时间比较：逐字符比完整个串，长度不同也走完循环（=== 会在第一个不同处提前返回）。 */
 function safeEq(a, b) {
@@ -105,41 +103,22 @@ async function run(context) {
     });
   }
 
-  /* ── 3) 收 AI 解读（不在档案里，必须单独取） ── */
-  const aiReports = {};
-  try {
-    const { blobs } = await s.list({ prefix: AI_REPORT_PREFIX });
-    const aiKeys = (blobs || [])
-      .map((b) => String((b && b.key) || ""))
-      .filter((k) => k.endsWith(".json"))
-      .sort();
-    for (const key of aiKeys) {
-      try {
-        const doc = await s.get(key, { type: "json", consistency: "strong" });
-        if (doc && doc.day) aiReports[doc.day] = doc;
-      } catch (e) { /* 单个坏也不阻断整体备份 */ }
-    }
-  } catch (e) {
-    /* list 失败不阻断：至少把档案发出去 */
-  }
-
-  /* ── 4) 打包 ── */
+  /* ── 4) 打包 ──
+   * 顶层摊开档案（kind/schema/bp/labs… 在顶层）——本身就是一份「可直接导入」的档案，
+   * 站点「从文件导入」直接选它即可，不用人工抠 archive 字段。紧凑输出（无缩进）省体积。 */
   const day = bjDay();
-  const payload = {
-    format: "health-archive-backup/v1",
+  const n = k => (health.archive[k] || []).length;
+  const payload = Object.assign({}, health.archive, {
+    format: "health-archive-backup/v2",
     exportedAt: new Date().toISOString(),
     savedAt: health.savedAt || "",
     counts: {
-      bp: (health.archive.bp || []).length,
-      sessions: (health.archive.sessions || []).length,
-      labs: (health.archive.labs || []).length,
-      meds: (health.archive.meds || []).length,
-      aiReports: Object.keys(aiReports).length,
+      bp: n("bp"), sessions: n("sessions"), labs: n("labs"), meds: n("meds"),
+      events: n("events"), dryWeights: n("dryWeights"), prescriptions: n("prescriptions"),
+      expenses: n("expenses"),
     },
-    archive: health.archive,
-    aiReports,
-  };
-  const text = JSON.stringify(payload, null, 2);
+  });
+  const text = JSON.stringify(payload);
   const bytes = Buffer.byteLength(text, "utf8");
   /* ★ 2026-12-10：附件体积上限。原来只算字节数、不设上限 —— 档案涨到邮箱拒收之前，
      每天都会发一封发不出去的信（base64 之后还要再大三分之一）。 */
@@ -172,10 +151,9 @@ async function run(context) {
     "",
     "记录条数：血压 " + payload.counts.bp + " · 透析 " + payload.counts.sessions +
       " · 化验 " + payload.counts.labs + " · 用药 " + payload.counts.meds,
-    "AI 解读：" + payload.counts.aiReports + " 天",
     "",
-    "附件是完整备份（档案 + 全部 AI 解读），可独立恢复。",
-    "恢复方式：把附件解压/打开后，用站点设置里的「导入档案」载入 archive 字段。",
+    "附件是一份完整档案（全部身体数据），可直接导入。",
+    "恢复方式：站点「我的 → 数据与设置 → 备份与云端恢复 → 从文件导入」，直接选这个 JSON 文件。",
     "",
     "本邮件由云端定时任务自动发送。",
   ].join("\r\n");
@@ -200,7 +178,6 @@ async function run(context) {
 
   return json({
     ok: true, day, bytes, counts: payload.counts,
-    aiDays: Object.keys(aiReports).length,
   });
 }
 

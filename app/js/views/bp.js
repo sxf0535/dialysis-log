@@ -4,7 +4,7 @@
    ★ 日期一律走 calc.dayKey（本地日），不用 toISOString 的 UTC 日
    ★ 所有统计走 calc，视图内不另写公式
    ============================================================ */
-import { store, cloud } from '../store.js';
+import { store } from '../store.js';
 import { MED_NAMES, MED_DOSE_DEFAULT } from '../variant.config.js';
 import { BP_CTX, LIMITS, num, validateBp } from '../schema.js';
 import {
@@ -14,8 +14,7 @@ import {
   clockCtx, windowOf, ctxAt, phaseOf, clockOf
 } from '../calc.js';
 import { $, $$, esc, toast, card, tile, empty, segmented, badge, listRow, field, openSheet, closeSheet, ICON_BACK } from '../ui/components.js';
-import { bpReviewOf, bpReviewFacts } from '../bpReview.js';
-import { aiReportCheck } from '../aiReportCheck.js';
+import { bpReviewOf } from '../bpReview.js';
 import { bpLineChart, okRateBars, pairBars, chartWidth } from '../ui/chart.js';
 import { onboardBar, bindOnboard } from './onboard.js';
 import { isDemo, clearDemo } from '../demoData.js';
@@ -989,85 +988,11 @@ function renderReviewCard(s, tg, want) {
         <div class="tiles">${tiles}</div>
         ${linesHTML ? `<div class="bp-rev-lines">${linesHTML}</div>` : ''}
         ${tipsHTML ? `<div class="bp-rev-tips">${tipsHTML}</div>` : ''}
-        <div class="bp-rev-ai"></div>
-        <div class="bp-rev-foot">数字由本机规则计算，不是医嘱；AI 那一段是每天 23:50 由定时任务生成的，仅供参考。</div>
+        <div class="bp-rev-foot">数字由本机规则计算，不是医嘱。</div>
       </div>
     </details>
   </section>`
   };
-}
-
-/* ── AI 解读：异步补进卡片 ──
-   ★ 为什么不阻塞渲染：规则版是确定的、立刻能看；AI 段要一次网络请求，
-     卡在上面等会让整个报告页转圈。先出数字，AI 段后到。
-   ★ 没有口令 / 离线时整块不出现 —— 那不是错误，是「这台设备本来就没接云端」，
-     显示一行红字只会让人以为坏了。
-   ★ 拿到文本后再用同一份规则验一次：云端存的可能是旧版本写的，
-     或者被人改过；校验不过宁可不显示，也不让编造的数字进报告页。 */
-const AI_CACHE_TTL = 30 * 60e3;
-
-function aiCacheKey(day) { return 'healthArchive.airep.' + day; }
-
-function readAiCache(day) {
-  try {
-    const raw = localStorage.getItem(aiCacheKey(day));
-    if (!raw) return null;
-    const o = JSON.parse(raw);
-    if (!o || !o.at || !o.text) return null;
-    if (Date.now() - o.at > AI_CACHE_TTL) return null;
-    return o;
-  } catch (e) { return null; }
-}
-function writeAiCache(day, j) {
-  try {
-    if (!j || !j.text) return;
-    localStorage.setItem(aiCacheKey(day), JSON.stringify({ text: j.text, at: Date.now(), model: j.model || '' }));
-  } catch (e) { /* 存不下就算了，下次再请求一次 */ }
-}
-
-function paintAi(box, text, bad) {
-  box.innerHTML = `<div class="bp-rev-ai-hd">AI 解读${bad ? '' : ' · 仅供参考'}</div>` +
-    `<div class="bp-rev-ai-tx">${esc(text)}</div>`;
-}
-
-function fillAiInto(root, day, rev) {
-  const box = $('.bp-rev-ai', root);
-  if (!box) return;
-  const token = cloud.getToken();
-  if (!token || !navigator.onLine) return;     // 没接云端：整块留空，不显示错误
-
-  const facts = bpReviewFacts(rev);
-  const cached = readAiCache(day);
-  if (cached) {
-    const v = aiReportCheck(cached.text, facts, rev.text);
-    if (v.ok) paintAi(box, cached.text, false);
-    return;
-  }
-
-  box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div><div class="bp-rev-ai-tx bp-rev-ai-dim">正在取…</div>';
-  cloud.getAiReport(day).then(j => {
-    if (!root.contains(box)) return;           // 期间切了页面，别往已卸载的节点里写
-    if (!j || !j.ok) {
-      box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div>' +
-        `<div class="bp-rev-ai-tx bp-rev-ai-dim">取不到（${esc((j && j.error) || '网络')}）</div>`;
-      return;
-    }
-    if (!j.text) {
-      box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div>' +
-        '<div class="bp-rev-ai-tx bp-rev-ai-dim">这一天还没有解读（每天 23:50 生成，需要电脑开着）</div>';
-      return;
-    }
-    const v = aiReportCheck(j.text, facts, rev.text);
-    if (!v.ok) {
-      box.innerHTML = '<div class="bp-rev-ai-hd">AI 解读</div>' +
-        `<div class="bp-rev-ai-tx bp-rev-ai-dim">这一段没通过数字校验，先不显示（${esc(v.errs[0])}）</div>`;
-      return;
-    }
-    writeAiCache(day, j);
-    paintAi(box, j.text, false);
-  }).catch(() => {
-    if (root.contains(box)) box.innerHTML = '';
-  });
 }
 
 /* ── 报告（P1） ──
@@ -1283,9 +1208,6 @@ function renderReport(root) {
     reportUI.reviewDay = d;
     renderReport(root);
   });
-
-  /* AI 段异步补进来（不阻塞上面的数字） */
-  if (review) fillAiInto(root, review.day, review.rev);
 
   const pb = $('#btnPrint', root);
   if (pb) pb.onclick = () => {

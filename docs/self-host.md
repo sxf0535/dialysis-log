@@ -34,7 +34,6 @@
 ├── /                    index.html（纯静态，谁都能打开）
 └── /api/data            云函数（要口令，读写存档）
         └── Blob 存储     data/health-v2.json
-                          data/ai-report-<日期>.json
 ```
 
 **页面是公开的，数据是要口令的。** 这两个别混：静态页面上没有任何病历，
@@ -173,16 +172,10 @@ curl -H "x-bp-token: 你的口令" https://你的域名/api/data?health=1
 |---|---|
 | `data/health-v2.json` | 档案正文（血压、透析、化验、用药…） |
 | `data/health-v2-backup-<时间戳>.json` | **每次写入前的旧版自动快照，保留最近 12 份** |
-| `data/ai-report-<YYYY-MM-DD>.json` | 每日 AI 解读，**不在档案里**，单独存 |
 
 **服务端自带 12 份滚动备份**（`health_put` 每次写入前先把旧版存一份）。
 所以"误删了一条记录、想找回来"有救 —— 但只有 12 次写入的深度，不是按天的归档。
-真正的备份仍然要靠导出。
-
-**AI 解读为什么单独存**：它由定时任务生成，一天一份，和档案的写入频率完全不同。
-塞进档案会让每次改一条血压都要重写整份解读集合。
-
-**做备份时两样都要取**，只拿 `health-v2.json` 会丢掉全部解读。
+真正的备份仍然要靠导出（或下面的邮件定时备份）。
 
 ---
 
@@ -232,17 +225,16 @@ EdgeOne 的运行时环境变量在部署时注入，改完不重新部署 = 没
 
 ## 六、不想用 EdgeOne
 
-后端的全部入口都在 `app/js/store.js` 的 `cloud` 对象里，四个方法：
+后端的全部入口都在 `app/js/store.js` 的 `cloud` 对象里，三个方法：
 
 ```js
 cloud.pull()            // 拉档案       → { ok, savedAt, archive }
 cloud.push(archive, base)  // 推档案    → { ok, savedAt }
-cloud.getAiReport(day)  // 拉某天解读   → { ok, text }
 cloud.pushBeacon(...)   // 关页兜底推送
 ```
 
-换成 Supabase / Cloudflare KV / 自己的 Node 服务，只要实现这四个方法，
-其余 13k 行业务代码一行不用动。
+换成 Supabase / Cloudflare KV / 自己的 Node 服务，只要实现这三个方法，
+其余业务代码一行不用动。
 
 **要保留的语义**（换实现时别丢）：
 
@@ -271,17 +263,16 @@ cloud.pushBeacon(...)   // 关页兜底推送
 **现成代码只有 EdgeOne 版**（`self-host/cloud-functions/api/data.js`），
 换平台要自己写这层适配 —— 逻辑不复杂（150 行左右），但别指望复制粘贴就能跑。
 
-另外两个不受影响的部分：AI 解读是前端直连模型服务商的，不经过你的后端；
-云端定时备份（`health-backup.js`）依赖平台自己的定时机制，换平台要按那边的做法重配。
+另一个不受影响的部分：云端定时备份（`health-backup.js`）依赖平台自己的定时机制，换平台要按那边的做法重配。
 
 ---
 
-## 七、定时备份与日报（云端或本机两条路）
+## 七、定时备份（云端或本机两条路）
 
 ### 云端版：让云函数每天发一封备份邮件
 
-`self-host/cloud-functions/api/health-backup.js`（可选，和 `data.js` 放一起）会读云端档案
-**连同全部 AI 解读**，打包成一个 JSON 附件发到你邮箱 —— 这封邮件能独立恢复全部数据。
+`self-host/cloud-functions/api/health-backup.js`（可选，和 `data.js` 放一起）会读云端档案，
+**把整份档案摊平打包成一个「可直接导入」的 JSON 附件**发到你邮箱 —— 这封邮件能独立恢复全部身体数据。
 
 1. 把它复制到项目的 `cloud-functions/api/`（和 `data.js` 同目录）
 2. 在 EdgeOne 控制台 → 项目 → 设置 → 环境变量里加：
@@ -309,31 +300,19 @@ curl -X POST https://你的域名/api/health-backup \
 **这封邮件的附件是完整病历**，邮箱本身要设好密码与二次验证。
 
 
-`self-host/` 下还有两个脚本，给"不想配云函数、只想在自己电脑上定时跑"的人：
+`self-host/` 下还有一个脚本，给"不想配云函数、只想在自己电脑上定时跑"的人：
 
 | 脚本 | 做什么 | 产物 |
 |---|---|---|
 | `每日备份.js` | 拉一次云端存档，存本地快照 | `_backup/快照/health-<日期>.json` |
-| `生成日报.js` | 算出某天的 `facts` → 校验 AI 文本 → 推云端 | `_backup/_facts/`、`_backup/报告/` |
 
-两个脚本都**没有默认域名**（开源版不会把数据发到作者的站）。跑之前必须给两个环境变量：
+它**没有默认域名**（开源版不会把数据发到作者的站）。跑之前必须给两个环境变量：
 
 ```bash
 export HA_HOST=https://你的域名          # 必填，末尾斜杠会自动去掉
 export BP_TOKEN=你的口令                  # 也可以写在同目录的 .bp-token 里
 node self-host/每日备份.js
 ```
-
-`生成日报.js` 分三段跑，每段失败能单独看出来：
-
-```bash
-node self-host/生成日报.js --check                    # 列出「有血压但没解读」的日期
-node self-host/生成日报.js --facts --day=2026-12-07   # 只算数字，不花模型
-node self-host/生成日报.js --publish --day=2026-12-07 # 校验文本格式再推
-```
-
-**数字和措辞是分开的**：`--facts` 算出来的数不会因为换模型而变，AI 只把数字写成句子。
-校验不过（超字数、出现 facts 里没有的数字）就拒绝推送，而不是把可疑文本存进去。
 
 想让它每天自动跑，用系统自带的计划任务：Windows 是"任务计划程序"，macOS/Linux 是 cron。
 注意 cron 不继承你的环境变量，得在脚本里写死或用 `env` 传进去。

@@ -233,7 +233,7 @@ function renderData(root) {
         more: `<span class="sub">${on ? '已开启' : '已关闭'}</span>`,
         body: `<div class="stack-2">
           <div class="row wrap">
-            <span class="sub grow">每天凌晨把全量档案（含 AI 解读）发到邮箱</span>
+            <span class="sub grow">每天凌晨把全量档案发到邮箱</span>
             <button type="button" class="chip" id="btnMailBk" aria-pressed="${on}">${on ? '已开启' : '已关闭'}</button>
           </div>
           <div class="hint">${on

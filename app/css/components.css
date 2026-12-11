@@ -888,17 +888,6 @@ body[data-wide="1"] table{max-width:780px}
 .bp-rev-tip.info{background:var(--surface-2);border-left-color:var(--ink-3);color:var(--ink-2)}
 .bp-rev-foot{margin-top:var(--s4);font-size:calc(var(--t-label) * var(--scale));
   color:var(--ink-3);line-height:1.6}
-/* AI 解读段：与规则版视觉上分开，一眼能看出哪部分是模型写的 */
-.bp-rev-ai{margin-top:var(--s4)}
-.bp-rev-ai:empty{display:none}
-.bp-rev-ai-hd{font-size:calc(var(--t-label) * var(--scale));font-weight:600;
-  color:var(--accent);letter-spacing:.02em;margin-bottom:var(--s2)}
-.bp-rev-ai-tx{font-size:calc(var(--t-sub) * var(--scale));line-height:1.7;color:var(--ink-2);
-  white-space:pre-wrap;word-break:break-word;
-  background:var(--accent-soft);border-left:3px solid var(--accent-line);
-  border-radius:var(--r-ctrl);padding:10px 12px}
-.bp-rev-ai-tx.bp-rev-ai-dim{background:var(--surface-2);border-left-color:var(--rule);
-  color:var(--ink-3)}
 /* 打印：折叠的细节也要进纸面（JS 会先 open，这里兜一层，防 JS 没跑到） */
 @media print{.bp-rev-body{display:block !important}}
 

@@ -5,7 +5,26 @@
 
 ## 未发布
 
-（暂无）
+### Removed
+
+- **下线 AI 日报/解读功能**：生成源头（定时任务）早已停、全站无代码再调用，只剩一条读路径。
+  按整条流水线清掉：`app/js/aiReportCheck.js`、血压页复盘卡的 AI 解读块、`store.getAiReport`、
+  自建脚本 `self-host/生成日报.js`，以及验收 `verify_aireport_check.mjs`。
+  注：`ask.js` 的「AI 帮你记录/问答」是另一功能，保留未动。
+- **`data.js` 接口面从四个收缩到两个**：删掉 `GET ?ai_report=` 与 `POST { action:'ai_report_put' }`
+  两个端点及 `AI_REPORT_*` 常量。保留 `?health=1` 读取与 `health_put` 写入。
+
+### Changed
+
+- **邮件备份附件格式 `v1` → `v2`**：档案正文顶层摊开（`kind`/`schema`/各数组在根上），
+  本身就是一份「从文件导入」能直接吃的档案，不再需要人工抠 `archive` 字段；改紧凑 JSON（省体积）。
+  附件不再包含 AI 解读；邮件正文相应改写，删去「载入 archive 字段」「附件含全部 AI 解读可独立恢复」等说法。
+- Service Worker 不再缓存带 `ai_report` 查询参数的请求（该参数已不存在）。
+
+### Fixed
+
+- UI 验收脚本时区：`build/_app_url.js` 把 Node 侧时区对齐到页面钉住的 `Asia/Shanghai`，
+  修掉 CI（UTC runner）上 `verify_daily_meds.js` 的 B12 假失败。
 
 ## [1.0.0] - 2026-12-11
 
