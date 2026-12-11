@@ -2,8 +2,14 @@
    ★ 产物是仓库根的 index.html（build_single.py 输出）。改完 app/ 必须先跑
      python build/build_single.py，否则测的是旧代码 —— 这里做新鲜度检查，过期拒绝运行。
    ★ file:// 打开不需要口令门（main.js boot 对 file: 直接 startApp），
-     也不用起本地服务；与 smoke.mjs 的 http 方式互补。 */
+     也不用起本地服务；与 smoke.mjs 的 http 方式互补。
+   ★ 时区：所有 UI 脚本都把浏览器钉在 Asia/Shanghai，但断言里有一部分是在 Node 侧
+     读时间（new Date(e.at).getHours()、todayStr() 之类的本地日）。CI runner 是 UTC，
+     两边会差 8 小时 —— 2026-12-11 首次推送时 verify_daily_meds.js 的 B12 就是这么挂的。
+     这里把 Node 的时区对齐到页面时区，一处覆盖全部脚本；必须在任何 Date 之前执行，
+     所以放在本文件最前面（各脚本都在顶部 require 本文件）。 */
 'use strict';
+process.env.TZ = 'Asia/Shanghai';
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
