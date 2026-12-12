@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "test": "node build/run_tests.mjs",
-    "test:ui": "node build/verify_daily_meds.js && node build/verify_expense.js && node build/verify_expense_and_deps.js && node build/verify_hd_fee.js && node build/verify_bp_medfeed.js && node build/verify_bp_medonly.js && node build/verify_sheet_race.js && node build/verify_chart_dense.js && node build/verify_small_fixes.js && node build/verify_idh_entry.js",
+    "test:ui": "node build/verify_daily_meds.js && node build/verify_expense.js && node build/verify_expense_and_deps.js && node build/verify_hd_fee.js && node build/verify_bp_medfeed.js && node build/verify_bp_medonly.js && node build/verify_sheet_race.js && node build/verify_chart_dense.js && node build/verify_small_fixes.js && node build/verify_idh_entry.js && node build/verify_med_defaults.js",
     "lint": "eslint .",
     "smoke": "node build/smoke.mjs",
     "check": "npm run test && npm run lint && npm run smoke"

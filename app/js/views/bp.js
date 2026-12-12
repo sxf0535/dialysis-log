@@ -15,6 +15,7 @@ import {
 } from '../calc.js';
 import { $, $$, esc, toast, card, tile, empty, segmented, badge, listRow, field, openSheet, closeSheet, ICON_BACK } from '../ui/components.js';
 import { bpReviewOf } from '../bpReview.js';
+import { makeMedManager } from '../ui/medManager.js';
 import { bpLineChart, okRateBars, pairBars, chartWidth } from '../ui/chart.js';
 import { onboardBar, bindOnboard } from './onboard.js';
 import { isDemo, clearDemo } from '../demoData.js';
@@ -25,7 +26,6 @@ let pendingUndo = [];
 /* 降压药录入：药名与默认剂量在 variant.config.js（两版各一份），这里是选中集合 + 每药剂量 */
 let medSel = [];            // 选中药名
 let medDose = {};           // 药名 → {num, unit}
-let medOther = '';          // 其他药自定义名
 /* bindPad 里赋值：药名/剂量一变，保存按钮文案和预览提示要跟着变（只记药 / 记血压） */
 let repaintPadHints = () => {};
 /* 趋势/报告的视图状态（切换分段后保留，符合"回来还是刚才那个视角"）
@@ -270,7 +270,7 @@ function medCustomList() {
      ★ 排除「今日 → 用药」里的日常药（scope=other）——
        它们不绑血压，记多了会跑回降压药 chips 里，等于没解绑。 */
   const otherNames = (store.get().meds || [])
-    .filter(m => m && m.scope === 'other' && m.name).map(m => m.name);
+    .filter(m => m && (m.scope === 'other' || m.scope === 'dialysis') && m.name).map(m => m.name);
   const fromEvents = [];
   (store.get().events || []).forEach(e => {
     if (e.type === 'medTaken' && e.title && e.kind !== 'daily' && !MED_NAMES.includes(e.title)
@@ -279,24 +279,44 @@ function medCustomList() {
   const saved = (store.getPrefs().customMeds || []).filter(n => !otherNames.includes(n));
   return fromEvents.concat(saved.filter(n => !fromEvents.includes(n))).slice(0, 10);
 }
-function medCustomAdd(n) {
-  if (!n || MED_NAMES.includes(n)) return;
-  const a = (store.getPrefs().customMeds || []).slice();
-  if (a.includes(n)) return;
-  a.unshift(n);
-  store.setPrefs({ customMeds: a.slice(0, 8) });
+function bpActive() { return (store.get().meds || []).filter(m => m && m.scope === 'daily' && !m.end); }
+/* ★2026-12-12：首次进血压页把医嘱默认（variant 的 MED_NAMES）一次性种子进 meds[]（scope='daily'），
+   之后完全交给用户——可改剂量、可停用、可删除，删了不复活（prefs 标记 + 尊重墓碑）。AI 仍不得写 meds[]。 */
+function ensureBpDefaultsSeeded() {
+  const st = store.get(); const prefs = st.prefs || {};
+  if (prefs.bpDefaultsSeeded) return;
+  const have = new Set((st.meds || []).filter(m => m && m.scope === 'daily' && m.name).map(m => m.name));
+  MED_NAMES.forEach((n, i) => {
+    if (have.has(n)) return;
+    const d = MED_DOSE_DEFAULT[n] || {};
+    store.upsertMed({ id: 'bpd' + i, name: n, scope: 'daily', dose: String(d.num || ''),
+      unit: d.unit || '粒', freq: '', start: '', end: '', metricId: '', note: '医嘱常用' });
+  });
+  store.setPrefs({ bpDefaultsSeeded: true });
 }
+const bpMgr = makeMedManager({ scope: 'daily', sheetId: 'bpMedSheet', p: 'bpm',
+  today: () => todayKey(), picked: new Set(), fields: ['name', 'dose', 'unit', 'freq', 'note'],
+  candidates: MED_NAMES.map(n => ({ name: n, dose: MED_DOSE_DEFAULT[n] ? String(MED_DOSE_DEFAULT[n].num || '') + (MED_DOSE_DEFAULT[n].unit || '') : '' })),
+  onChange: root => renderToday(root),
+  title: { add: '新增降压药', edit: '编辑降压药', manage: '管理降压药',
+           note: '医嘱常用的降压药已并入清单：可改剂量、停用或删除；也可新增你自己的。' } });
 function medDoseInit(n) {
+  const m = (store.get().meds || []).find(x => x && x.scope === 'daily' && !x.end && x.name === n);
+  if (m && (m.dose || m.unit)) return { num: String(m.dose || ''), unit: m.unit || '粒' };
   const d = MED_DOSE_DEFAULT[n];
   return d ? { num: d.num, unit: d.unit } : { num: '', unit: '粒' };
 }
 function paintMedChips(root) {
+  ensureBpDefaultsSeeded();
   const box = $('#medChips', root);
   if (!box) return;
-  const names = MED_NAMES.concat(medCustomList().filter(n => !MED_NAMES.includes(n)));
+  const act = bpActive(); const byName = new Map(act.map(m => [m.name, m]));
+  const defaultsFirst = MED_NAMES.filter(n => byName.has(n));
+  const rest = act.map(m => m.name).filter(n => !MED_NAMES.includes(n));
+  const names = Array.from(new Set([].concat(defaultsFirst, rest)));
   box.innerHTML = names.map(n =>
     `<button type="button" class="chip" data-med="${esc(n)}" aria-pressed="${medSel.includes(n)}">${esc(n)}</button>`).join('') +
-    `<button type="button" class="chip" id="medOtherBtn" aria-pressed="${medOther ? 'true' : 'false'}">其他药…</button>`;
+    `<button type="button" class="chip" id="bpmMedManage" aria-label="管理降压药">⚙ 管理</button>`;
   $$('#medChips [data-med]', root).forEach(b => b.onclick = () => {
     const n = b.dataset.med;
     const i = medSel.indexOf(n);
@@ -304,16 +324,7 @@ function paintMedChips(root) {
     else { medSel.push(n); medDose[n] = medDoseInit(n); }
     paintMedChips(root); paintDoseArea(root); repaintPadHints();
   });
-  const ob = $('#medOtherBtn', root);
-  if (ob) ob.onclick = () => {
-    const n = prompt('其他药名（会记住，下次直接点）');
-    if (!n || !n.trim()) return;
-    const name = Array.from(n.trim()).slice(0, 20).join('');
-    medCustomAdd(name);
-    if (!medSel.includes(name)) { medSel.push(name); medDose[name] = medDoseInit(name); }
-    medOther = name;
-    paintMedChips(root); paintDoseArea(root); repaintPadHints();
-  };
+  const mb = $('#bpmMedManage', root); if (mb) mb.onclick = () => bpMgr.openManageSheet(root);
 }
 function paintDoseArea(root) {
   const area = $('#medDoseArea', root);
@@ -423,7 +434,7 @@ function bindPad(root) {
       const at = new Date().toISOString();
       store.addMedEvents(list, at);
       const n = list.length;
-      medSel = []; medDose = {}; medOther = '';
+      medSel = []; medDose = {};
       renderToday(root);
       toast(`已记录服药 ${n} 种 ${clockOf(at)}${syncHint()}`);
       return;
@@ -454,7 +465,7 @@ function bindPad(root) {
     }
     const g = gradeBp(s, d);
     pad = { slot: 'sys', sys: '', dia: '', hr: '' };
-    medSel = []; medDose = {}; medOther = '';
+    medSel = []; medDose = {};
     renderToday(root);
     /* 录入即自动上云（防抖推送）；提示里告知同步状态 */
     const syncTxt = syncHint();
@@ -535,7 +546,7 @@ function openMedEdit(root, id) {
   const ev = (store.get().events || []).find(x => x.id === id);
   if (!ev) { toast('找不到这条服药记录'); return; }
   const el = ensureSheet();
-  const names = MED_NAMES.concat(medCustomList().filter(n => !MED_NAMES.includes(n)));
+  const names = Array.from(new Set([].concat(bpActive().map(m => m.name), medCustomList(), ev.title ? [ev.title] : [])));
   el.innerHTML = `
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-hd"><h2>编辑服药</h2>
