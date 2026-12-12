@@ -51,6 +51,25 @@ const HD_DEF = ['低分子肝素', '促红素', '左卡尼汀', '帕立骨化醇
   ck('B2 透析管理抽屉列出可停用条目>=6', (await pb.evaluate(() => document.querySelectorAll('[data-hdstop]').length)) >= 6);
   ck('B0 透析无 JS 错误', errB.length === 0, errB.slice(0, 3));
 
+  /* C 编辑抽屉快捷药签反映可管理清单（本阶段重点） */
+  const cC = await b.newContext({ viewport: { width: 390, height: 900 }, timezoneId: 'Asia/Shanghai' });
+  cC.on('dialog', async d => { await d.accept(d.type() === 'confirm' ? '' : '2026-01-01'); });
+  const pc = await cC.newPage(); const errC = []; pc.on('pageerror', e => errC.push(String(e).slice(0, 120)));
+  const day = new Date().toLocaleDateString('en-CA');   // Asia/Shanghai 本地日（_app_url 已钉时区）
+  await pc.goto(appUrl(), { waitUntil: 'domcontentloaded' });
+  await pc.evaluate(([e, d]) => localStorage.setItem('healthArchive.v2', JSON.stringify(
+    Object.assign({}, e, { sessions: [{ id: 'hd1', date: d, shift: 'AM', status: 'done', startAt: d + 'T08:00:00', endAt: d + 'T11:30:00', modality: ['HD'], pre: { gain: 1 }, rx: { dryWt: 46.5, hours: 3.5 }, post: { actualUf: 1500 }, medsGiven: [], events: [], adequacy: {}, note: '' }] }))), [EMPTY, day]);
+  await pc.reload({ waitUntil: 'domcontentloaded' }); await pc.waitForTimeout(700);
+  await pc.evaluate(() => { location.hash = '#/dialysis'; }); await pc.waitForTimeout(700);
+  await pc.click('#hdMedManage'); await pc.waitForTimeout(400);
+  await pc.click('#hdAddIn'); await pc.waitForTimeout(400);
+  await pc.fill('#hdFName', '测试透析药X'); await pc.waitForTimeout(150);
+  await pc.click('#hdFSave'); await pc.waitForTimeout(500);
+  await pc.evaluate(() => { const b = document.querySelector('[data-edit]'); if (b) b.click(); }); await pc.waitForTimeout(700);
+  const presetChips = await pc.evaluate(() => [...document.querySelectorAll('#medPresets [data-preset]')].map(x => x.textContent.trim()));
+  ck('C1 编辑抽屉快捷药签含清单里新增的自定义透析药', presetChips.some(t => t.includes('测试透析药X')), presetChips);
+  ck('C0 编辑抽屉无 JS 错误', errC.length === 0, errC.slice(0, 3));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();
   process.exit(fail ? 1 : 0);

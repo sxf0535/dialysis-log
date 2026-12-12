@@ -57,6 +57,15 @@ export const MED_PRESETS = [
   { id: 'glucose',  name: '葡萄糖',     dose: '',      unit: 'mL', note: '50% 高糖，按需（低血压/低血糖）' }
 ];
 
+/** ★2026-12-12：编辑抽屉的快捷药签以「可管理的透析清单」为准——一旦 meds[] 里有 scope=dialysis
+ *  的条目（进过快录页会种子、或用户改过），就用它；否则回退到 MED_PRESETS（还没种子时）。
+ *  这样在快录页 ⚙ 里新增/改名的透析药，也能在这里一键加入本场。 */
+function dialMedMenu() {
+  const seeded = (store.get().meds || []).filter(m => m && m.scope === 'dialysis' && !m.end);
+  if (seeded.length) return seeded.map(m => ({ id: m.id, name: m.name, dose: m.dose || '', unit: m.unit || '', note: m.note || '' }));
+  return MED_PRESETS;
+}
+
 /** 回填显示：按格的小数位补齐（体重 49 → "49.0"，避免看起来像漏了精度） */
 function fmtSlot(key, raw) {
   if (raw == null || raw === '') return '';
@@ -359,9 +368,9 @@ export function renderForm(root, onSaved) {
         <div id="medPicker" ${F.medPicker ? '' : 'hidden'}>
           <div class="sub mb2">点一下加入，剂量加完再改。以医嘱为准。</div>
           <div class="chips" id="medPresets">
-            ${MED_PRESETS.map(p => `<button type="button" class="chip" data-preset="${p.id}" aria-pressed="${F.meds.some(x => x.name === p.name)}">${esc(p.name)}${p.dose ? ' ' + esc(p.dose) + esc(p.unit) : ''}</button>`).join('')}
+            ${dialMedMenu().map(p => `<button type="button" class="chip" data-preset="${p.id}" aria-pressed="${F.meds.some(x => x.name === p.name)}">${esc(p.name)}${p.dose ? ' ' + esc(p.dose) + esc(p.unit) : ''}</button>`).join('')}
           </div>
-          <div class="mt2 hint">${MED_PRESETS.map(p => `${esc(p.name)}：${esc(p.note)}`).join('\u3000')}</div>
+          <div class="mt2 hint">${dialMedMenu().map(p => `${esc(p.name)}：${esc(p.note)}`).join('\u3000')}</div>
           <div class="mt3 row wrap">
             <div class="field grow"><label for="medCName">其他药</label>
               <div class="ctrl"><input id="medCName" type="text" placeholder="药名"></div></div>
@@ -480,7 +489,7 @@ function paintMeds(root) {
     F.meds.splice(+el.dataset.mdel, 1); F.dirty = true;
     paintMeds(root);
     $$('[data-preset]', root).forEach(c => {
-      const p = MED_PRESETS.find(x => x.id === c.dataset.preset);
+      const p = dialMedMenu().find(x => x.id === c.dataset.preset);
       c.setAttribute('aria-pressed', String(F.meds.some(x => x.name === p.name)));
     });
   });
@@ -579,7 +588,7 @@ function bindForm(root, onSaved) {
   const ph = $('#medPresets', root);
   if (ph) ph.onclick = e => {
     const b = e.target.closest('[data-preset]'); if (!b) return;
-    const p = MED_PRESETS.find(x => x.id === b.dataset.preset);
+    const p = dialMedMenu().find(x => x.id === b.dataset.preset);
     if (!p) return;
     const i = F.meds.findIndex(x => x.name === p.name);
     if (i >= 0) F.meds.splice(i, 1);
