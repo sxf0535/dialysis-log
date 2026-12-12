@@ -36,7 +36,7 @@ export function emptyArchive() {
     labs: [],             // {id, month, date, val{}, note, src[], edited}
     /* 用药方案。scope：daily=日常（降压药随血压记）/ dialysis=透析中给药 /
        other=其它日常药（不绑血压也不绑透析，如碳酸氢钠）—— 只有 other 进「今日·用药」页。 */
-    meds: [],             // {id, name, scope, dose, freq, start, end, metricId, note, rev}
+    meds: [],             // {id, name, scope, dose, unit, freq, start, end, metricId, note, rev}
     medChanges: [],       // {id, date, medId, from, to, basisMetric, basisValue, decidedBy, recheckDue, result, verdict}
     events: [],           // {id, date, type, title, note}
     /* 费用：自费必填 + 原价（医保前总费用）可空，按本地日 date 统计月度/年度。

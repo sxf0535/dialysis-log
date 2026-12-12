@@ -43,6 +43,7 @@ MODULES = [
     "js/aiMemory.js",
     "js/ui/components.js",
     "js/ui/chart.js",
+    "js/ui/medManager.js",
     "js/views/feeEntry.js",
     "js/views/onboard.js",
     "js/views/dailyMeds.js",
@@ -170,7 +171,7 @@ def main():
     #  - 视图模块各自包 IIFE（四者都有同名 render/内部函数，同作用域会互相覆盖），
     #    只把 render 挂到 window.__ha，内部通过参数接收公共依赖
     PUBLIC = ["js/variant.config.js", "js/schema.js", "js/calc.js", "js/bpReview.js", "js/aiCrypto.js", "js/store.js", "js/demoData.js", "js/router.js",
-              "js/ui/components.js", "js/ui/chart.js", "js/metricsData.js", "js/metrics.js",
+              "js/ui/components.js", "js/ui/chart.js", "js/ui/medManager.js", "js/metricsData.js", "js/metrics.js",
               "js/views/dialysisForm.js", "js/views/dialysisTrend.js", "js/views/dialysisFee.js", "js/views/summary.js", "js/views/feeEntry.js", "js/views/expense.js", "js/polish.js",
               # 引导条没有 render，是个纯辅助模块，必须留在共享作用域：
               # 走 IIFE 分支会被要求导出 render，而且 bp.js 也调不到它。

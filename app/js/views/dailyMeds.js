@@ -16,6 +16,7 @@ import { store } from '../store.js';
 import { dayKey, mdLabel, clockOf } from '../calc.js';
 import { navigate } from '../router.js';
 import { $, $$, esc, toast, card, tile, empty, field, badge, listRow, openSheet, closeSheet } from '../ui/components.js';
+import { makeMedManager } from '../ui/medManager.js';
 
 const CANDIDATE = { name: '碳酸氢钠片', dose: '0.5g' };
 let ui = { date: dayKey(new Date()) };
@@ -69,6 +70,18 @@ function ledgerOf() {
 function markDaily(list) {
   (list || []).forEach(e => { if (e && e.id) store.updateEvent(e.id, { kind: 'daily' }); });
 }
+
+/* 用药清单编辑器（可复用，见 ui/medManager.js）：本页只管 scope='other'。
+   p='dm' + sheetId='dmSheet' 时产出的 #dmFName/[data-dmstop] 等 id 与旧实现逐字相同。 */
+const dmMgr = makeMedManager({
+  scope: 'other', sheetId: 'dmSheet', p: 'dm',
+  today, picked, fields: ['name', 'dose', 'start'], candidates: [CANDIDATE],
+  onChange: root => renderDailyMeds(root),
+  title: {
+    add: '新增日常用药', edit: '编辑日常用药', manage: '管理用药',
+    note: '只记降压药、透析用药以外的日常用药。', emptyAlive: '还没有在用的日常用药。',
+  },
+});
 
 export function renderDailyMeds(root) {
   if (ui.date > today()) ui.date = today();
@@ -163,115 +176,6 @@ function dmSheet() {
     document.body.appendChild(el);
   }
   return el;
-}
-
-/** 新增 / 编辑清单里的药：只有三样 —— 药名、常用剂量、开始日期 */
-function openMedForm(root, editId) {
-  const med = editId ? (store.get().meds || []).find(x => x.id === editId) : null;
-  if (editId && !med) return;
-  const el = dmSheet();
-  el.innerHTML = `
-    <div class="grip" aria-hidden="true"></div>
-    <div class="sheet-hd"><h2>${med ? '编辑日常用药' : '新增日常用药'}</h2>
-      <button type="button" class="btn sm ghost" id="dmClose">关闭</button></div>
-    <div class="stack">
-      <div class="chips" id="dmCand">
-        <button type="button" class="chip" data-dmcand="${esc(CANDIDATE.name)}">${esc(CANDIDATE.name)} ${esc(CANDIDATE.dose)}</button>
-      </div>
-      <div class="sub">点上面的候选一键带入，也可以自己填药名。</div>
-      ${field({ id: 'dmFName', label: '药名', type: 'text', value: med ? med.name : '', placeholder: '如 碳酸氢钠片' })}
-      ${field({ id: 'dmFDose', label: '常用剂量', type: 'text', value: med ? (med.dose || '') : '', placeholder: '如 0.5g' })}
-      ${field({ id: 'dmFStart', label: '开始日期', type: 'date', value: med ? (med.start || '') : today() })}
-      <div class="err-msg" id="dmErr" hidden></div>
-      <button type="button" class="btn primary big" id="dmFSave">保存</button>
-    </div>`;
-  const err = $('#dmErr', el);
-  const fail = msg => { err.textContent = msg; err.removeAttribute('hidden'); };
-  $('#dmCand', el).onclick = e => {
-    const b = e.target.closest('[data-dmcand]'); if (!b) return;
-    $('#dmFName', el).value = CANDIDATE.name;
-    $('#dmFDose', el).value = CANDIDATE.dose;
-    err.setAttribute('hidden', '');
-  };
-  $('#dmClose', el).onclick = () => closeSheet('dmSheet');
-  $('#dmFSave', el).onclick = () => {
-    const name = Array.from($('#dmFName', el).value.trim()).slice(0, 24).join('');
-    const dose = Array.from($('#dmFDose', el).value.trim()).slice(0, 30).join('');
-    const start = $('#dmFStart', el).value.trim();
-    if (!name) return fail('请填药名，或点上面的候选');
-    if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) return fail('开始日期格式应为 YYYY-MM-DD');
-    /* 防碎名只查「同一本清单」里的药。别的分类里有同名药不再挡住新增。 */
-    const dup = otherMeds().find(m => m.id !== editId && m.name &&
-      (m.name === name || m.name.includes(name) || name.includes(m.name)));
-    if (dup) {
-      closeSheet('dmSheet');
-      toast(`「${dup.name}」已在清单里，直接点它选中药`);
-      renderDailyMeds(root); return;
-    }
-    store.upsertMed({
-      id: med ? med.id : undefined,
-      name, dose, start,
-      scope: 'other',
-      end: med ? (med.end || '') : '',
-      freq: med ? (med.freq || '') : '',
-      metricId: med ? (med.metricId || '') : '',
-      note: med ? (med.note || '') : ''
-    });
-    closeSheet('dmSheet'); toast(med ? '已更新用药' : `已添加 ${name}`); renderDailyMeds(root);
-  };
-  openSheet('dmSheet');
-}
-
-/** 管理抽屉：改 / 停用 / 删除，不占页面板块 */
-function openManageSheet(root) {
-  const el = dmSheet();
-  const paint = () => {
-    const meds = otherMeds();
-    const alive = meds.filter(m => !m.end), ended = meds.filter(m => !!m.end);
-    el.innerHTML = `
-      <div class="grip" aria-hidden="true"></div>
-      <div class="sheet-hd"><h2>管理用药</h2>
-        <button type="button" class="btn sm ghost" id="dmClose">关闭</button></div>
-      <div class="stack">
-        <div class="sub">在用</div>
-        ${alive.length ? alive.map(m => `<div class="dmrow">
-          <div class="n">${esc(m.name)}<div class="sub">${esc(m.dose || '未填剂量')}${m.start ? ' · 起 ' + esc(mdLabel(m.start)) : ''}</div></div>
-          <div class="acts">
-            <button type="button" class="btn sm ghost" data-dmedit="${esc(m.id)}">改</button>
-            <button type="button" class="btn sm ghost" data-dmstop="${esc(m.id)}">停用</button>
-          </div>
-        </div>`).join('') : `<div class="sub">还没有在用的日常用药。</div>`}
-        ${ended.length ? `<div class="mt3 sub">已停用（删除后旧服药记录仍在流水账里）</div>
-          ${ended.map(m => `<div class="dmrow">
-            <div class="n">${esc(m.name)}<div class="sub">${m.end ? '停于 ' + esc(mdLabel(m.end)) : ''}</div></div>
-            <button type="button" class="btn sm ghost danger" data-dmdel="${esc(m.id)}">删除</button>
-          </div>`).join('')}` : ''}
-        <button type="button" class="btn mt3" id="dmAddIn">＋ 新增用药</button>
-      </div>`;
-    $('#dmClose', el).onclick = () => closeSheet('dmSheet');
-    $('#dmAddIn', el).onclick = () => openMedForm(root);
-    $$('[data-dmedit]', el).forEach(b => b.onclick = () => openMedForm(root, b.dataset.dmedit));
-    $$('[data-dmstop]', el).forEach(b => b.onclick = () => {
-      const m = (store.get().meds || []).find(x => x.id === b.dataset.dmstop);
-      if (!m) return;
-      const d = prompt(`停用「${m.name}」的日期（YYYY-MM-DD，留空＝今天）`, today());
-      if (d === null) return;
-      const stop = d.trim() || today();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(stop)) { toast('日期格式不对'); return; }
-      store.upsertMed({ id: m.id, end: stop });
-      picked.delete(m.id);
-      toast(`已停用 ${m.name}`); paint(); renderDailyMeds(root);
-    });
-    $$('[data-dmdel]', el).forEach(b => b.onclick = () => {
-      const m = (store.get().meds || []).find(x => x.id === b.dataset.dmdel);
-      if (!m) return;
-      if (!confirm(`删除「${m.name}」？\n旧服药记录仍留在流水账里，只是不再出现在清单。`)) return;
-      store.removeMed(b.dataset.dmdel);
-      picked.delete(b.dataset.dmdel);
-      toast('已删除'); paint(); renderDailyMeds(root);
-    });
-  };
-  paint(); openSheet('dmSheet');
 }
 
 /** 某一种药这一天的记录：改时间 / 改剂量 / 撤销。
@@ -388,8 +292,8 @@ function dmBind(root) {
   });
   $('#dmSave', root).onclick = () => recordPicked(root);
   $('#dmManual', root).onclick = () => openManualSheet(root);
-  $('#dmAdd', root).onclick = () => openMedForm(root);
-  $('#dmManage', root).onclick = () => openManageSheet(root);
+  $('#dmAdd', root).onclick = () => dmMgr.openMedForm(root);
+  $('#dmManage', root).onclick = () => dmMgr.openManageSheet(root);
   $('#dmToAdjust', root).onclick = () => navigate('labs', 'meds');
 }
 
