@@ -24,6 +24,7 @@ import {
 } from '../calc.js';
 import { $, $$, card, tile, empty, badge, listRow, esc, toast, openSheet, closeSheet, ICON_BACK } from '../ui/components.js';
 import { initForm, renderForm, resetForm, MED_PRESETS } from './dialysisForm.js';
+import { makeMedManager } from '../ui/medManager.js';
 import { renderDialysisTrend, renderDialysisRx } from './dialysisTrend.js';
 import { feeCard, bindFee } from './dialysisFee.js';
 import { aiFillTake } from '../aiFill.js';
@@ -150,14 +151,14 @@ function endHd(root, date, ufKg, dwKg = null) {
 }
 
 /** 本次用药：点一下即入库（促红素、铁剂多在下机前给，等「保存」容易忘） */
-function toggleMed(root, date, presetId) {
-  const p = MED_PRESETS.find(x => x.id === presetId);
+function toggleMed(root, date, medId) {
+  const p = (store.get().meds || []).find(x => x && x.id === medId && x.scope === 'dialysis' && !x.end);
   if (!p) return;
   const base = baseSession(date);
   const list = Array.isArray(base.medsGiven) ? base.medsGiven.slice() : [];
-  const i = list.findIndex(m => m && m.name === p.name);
+  const i = list.findIndex(m => m && (m.medId ? m.medId === p.id : m.name === p.name));
   if (i >= 0) list.splice(i, 1);
-  else list.push({ name: p.name, dose: p.dose, unit: p.unit });
+  else list.push({ medId: p.id, name: p.name, dose: p.dose, unit: p.unit });
   commit(date, { medsGiven: list },
     i >= 0 ? `已移除 ${p.name}` : `已记 ${p.name}${p.dose ? ' ' + p.dose + p.unit : ''}`);
   renderSession(root);
@@ -296,27 +297,47 @@ function quickBlock(ses, date) {
  *    这样两页切来切去时键盘、药名、主按钮都在同一水平线上。
  *  已结束：这一场的药已经定了，显示成只读 chip（点了会改到已存的记录里，所以不给按），
  *          要改去「最近场次」那一行的「修改」。 */
+function hdActive() { return (store.get().meds || []).filter(m => m && m.scope === 'dialysis' && !m.end); }
+/* ★2026-12-12：透析用药并入可管理清单。首次进透析页把预设（MED_PRESETS）按固定 id 一次性种子进
+   meds[]（scope='dialysis'），之后用户可改/停用/删除，删了不复活（prefs 标记 + 尊重墓碑）。
+   仅视图层种子，不进 store.init —— 免得污染 Node 逻辑测试。 */
+function ensureHdSeed() {
+  const st = store.get(); const prefs = st.prefs || {};
+  if (prefs.dialysisSeeded) return;
+  MED_PRESETS.forEach(x => store.upsertMed({ id: x.id, name: x.name, scope: 'dialysis',
+    dose: x.dose, unit: x.unit, freq: '', start: '', end: '', metricId: '', note: x.note }));
+  store.setPrefs({ dialysisSeeded: true });
+}
+const hdMgr = makeMedManager({ scope: 'dialysis', sheetId: 'hdMedSheet', p: 'hd',
+  today: () => todayKey(), picked: new Set(),
+  fields: ['name', 'dose', 'unit', 'freq', 'note'], candidates: MED_PRESETS,
+  onChange: root => renderSession(root),
+  title: { add: '新增透析用药', edit: '编辑透析用药', manage: '管理透析用药' } });
+
 function medBlock(ses, ended) {
+  const menu = hdActive();
   if (ended) {
-    /* 已结束也把六种药摆满：只列"给过的那两个"会在 84px 的框里留一大片空 ——
-       框高必须与血压页一致（对齐的前提），所以用「全列 + 高亮给过的」把位置填满，
-       顺带一眼看出这场给没给促红素。它们不是按钮，点不动。 */
+    /* 已结束也把清单摆满：只列"给过的那两个"会在 84px 的框里留一大片空 ——
+       框高必须与血压页一致（对齐的前提），所以用「全列 + 高亮给过的」把位置填满。 */
     const given = ((ses && ses.medsGiven) || []);
     const on = new Set(given.map(m => m && m.name).filter(Boolean));
-    const extra = given.filter(m => m && !MED_PRESETS.some(p => p.name === m.name));
+    const names = new Set(menu.map(m => m.name));
+    const extra = given.filter(m => m && !names.has(m.name));
     return `<div class="mt2 chips hdmeds">
-      ${MED_PRESETS.map(p => `<span class="chip ro${on.has(p.name) ? ' on' : ''}">${esc(p.name)}${p.dose ? ' ' + esc(p.dose) + esc(p.unit) : ''}</span>`).join('')}
+      ${menu.map(p => `<span class="chip ro${on.has(p.name) ? ' on' : ''}">${esc(p.name)}${p.dose ? ' ' + esc(p.dose) + esc(p.unit) : ''}</span>`).join('')}
       ${extra.map(m => `<span class="chip ro on">${esc(m.name)}${m.dose ? ' ' + esc(m.dose) + esc(m.unit) : ''}</span>`).join('')}
+      <button type="button" class="chip" id="hdMedManage" aria-label="管理透析用药清单">⚙ 管理</button>
     </div>
     <div class="medhint">高亮＝这一场给过 · 要改去「最近场次」那行的「修改」</div>`;
   }
   return `<div class="mt2 chips hdmeds" id="qMeds">
-    ${MED_PRESETS.map(p => {
+    ${menu.map(p => {
       const on = (ses && (ses.medsGiven || []).some(m => m && m.name === p.name));
-      return `<button type="button" class="chip" data-qmed="${p.id}" aria-pressed="${on}">${esc(p.name)}${p.dose ? ' ' + esc(p.dose) + esc(p.unit) : ''}</button>`;
+      return `<button type="button" class="chip" data-qmed="${esc(p.id)}" aria-pressed="${on}">${esc(p.name)}${p.dose ? ' ' + esc(p.dose) + esc(p.unit) : ''}</button>`;
     }).join('')}
+    <button type="button" class="chip" id="hdMedManage" aria-label="管理透析用药清单">⚙ 管理</button>
   </div>
-  <div class="medhint">点药名可多选（不选＝这次未记录给药）</div>`;
+  <div class="medhint">点药名可多选（不选＝这次未记录给药）·「⚙ 管理」增删改清单</div>`;
 }
 
 /** 今天这场已记录之后的一行小结（值都在库里，不是刚敲的）——
@@ -456,9 +477,11 @@ function bindQuick(root, date, ses) {
     const b = e.target.closest('[data-qmed]'); if (!b) return;
     toggleMed(root, date, b.dataset.qmed);
   };
+  const hmc = $('#hdMedManage', root); if (hmc) hmc.onclick = () => hdMgr.openManageSheet(root);
 }
 
 function renderSession(root) {
+  ensureHdSeed();
   const s = store.get();
   const dw = store.currentDryWt();   // 卡片底部提示用（档案值，不是本场值）
   if (!sessionUI.date) sessionUI.date = pickDate();
